@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 
-VERSION = '1.1.0-dev'
+VERSION = '1.2.0-dev'
 CONFIG_PATH = '/etc/sound-lighting.json'
 STATUS_PATH = '/run/sound-lighting/status.json'
 SCENES = ('rainbow', 'spectrum', 'aurora', 'sunset', 'ocean', 'ember', 'candy', 'workshop', 'custom')
@@ -16,8 +16,7 @@ SCENES = ('rainbow', 'spectrum', 'aurora', 'sunset', 'ocean', 'ember', 'candy', 
 class Settings:
     scene: str = 'rainbow'
     brightness: int = 255
-    behavior: str = 'auto'
-    quiet_seconds: float = 10
+    behavior: str = 'idle'
     threshold: float = 0.003
     color: str = '#ff9646'
     white: int = 50
@@ -48,21 +47,33 @@ class Settings:
                 or any(c not in '0123456789abcdefABCDEF' for c in color[1:])):
             raise ValueError('color must be a six-digit hex color, e.g. #ff9646')
         merged['color'] = color.lower()
-        if merged['behavior'] not in ('auto', 'idle', 'sound'):
-            raise ValueError('behavior must be auto, idle (standby), or sound')
+        if merged['behavior'] not in ('idle', 'sound'):
+            raise ValueError('behavior must be idle (standby) or sound')
+        if merged['behavior'] == 'sound':
+            merged['color_source'] = 'spectrum'
         if type(merged['brightness']) is not int or not 0 <= merged['brightness'] <= 255:
             raise ValueError('brightness must be an integer from 0 to 255')
         if type(merged['white']) is not int or not 0 <= merged['white'] <= 100:
             raise ValueError('white must be an integer from 0 (warm) to 100 (cool)')
-        for key, low, high in [('quiet_seconds', 0.1, 3600), ('threshold', 0.000001, 1)]:
+        for key, low, high in [('threshold', 0.000001, 1)]:
             value = merged[key]
             if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
                 raise ValueError(f'{key} must be a finite number from {low} to {high}')
         return cls(**merged)
 
 
+def saved_settings(raw):
+    values = json.loads(raw)
+    # File migration only: obsolete settings never enter the mode engine.
+    if isinstance(values, dict):
+        values.pop('quiet_seconds', None)
+        if values.get('behavior') == 'auto':
+            values['behavior'] = 'sound'
+    return Settings.parse(values)
+
+
 def read_settings(path):
-    return Settings.parse(json.loads(Path(path).read_text()))
+    return saved_settings(Path(path).read_text())
 
 
 def atomic_json(path, values):
@@ -97,7 +108,7 @@ class SettingsWatcher:
             if raw == self.seen and self.error is None:
                 return self.current
             self.seen = raw
-            candidate = Settings.parse(json.loads(raw))
+            candidate = saved_settings(raw)
         except (OSError, ValueError) as error:
             message = str(error)
             if message != self.error:

@@ -1,7 +1,7 @@
 # Color that listens
 
 `feature/spectral-color` builds on `TUI`. Select **Flow**, **Warble**, or **Punch** in the dashboard’s **Effect** row,
-with **Auto** or **Sound** enabled, to let musical frequency balance shape the strip’s color.
+with **Sound** enabled, to let musical frequency balance shape the strip’s color.
 Choose **Flow** for smooth musical color, **Warble** for gentle ripples, or **Punch** for adjustable contrast.
 The master brightness slider caps every effect.
 
@@ -43,7 +43,7 @@ slider value. **Warble** layers a subtle ripple over that same Flow field.
 Each physical strip has its own center: waves travel toward both ends, with up
 to 18% shading and less than two addressable groups of color displacement. Bass
 slows the ripple; brighter notes quicken it. Motion glides rather than retriggering
-on every beat, and quiet input releases its depth. **Punch** uses the adjustable amount; Standby / Sound / Auto remain the three
+on every beat, and quiet input releases its depth. **Punch** uses the adjustable amount; Standby and Sound are the two
 operating modes. **Punch** maps bass → red, body → gold, mids → green, lead → cyan,
 air → blue, and shine → magenta. Strong bands claim colored regions across the
 span. Broader overlapping regions and gentler band emphasis reduce abrupt color
@@ -76,22 +76,20 @@ delay. Adjusting Punch preserves Flow/Punch selection, operating mode, and brigh
 
 Quiet feature frames remain dark instead of briefly flashing the standby palette.
 Missing/expired features fade back to the selected palette; Pi audio still controls
-mute dimming and the Auto timeout. Switching styles preserves mode, palette, and
+mute dimming. Switching styles preserves mode, palette, and
 brightness. `frequency_style` persists as `flow`, `warble`, or `punch`; older settings default
 to Flow. Standby remains the selected ambient palette with every effect.
 
-## Three modes, one visible control row
+## Two modes, one visible control row
 
 - **Standby:** the selected palette keeps moving; White stays steady.
 - **Sound:** reacts to audio and stays in sound mode. Silence dims to the existing
   low glow; it does not automatically return to standby.
-- **Auto:** sound heard within the last **10 seconds** keeps sound mode selected.
-  Silence dims quickly, then the chosen standby palette returns at the timeout.
-  New audio switches back immediately. `lights quiet` can customize the timeout.
 
-**Effect: Palette / Flow / Warble / Punch** is separate from operating mode.
+**Sound effects: Flow / Warble / Punch.** Palette, custom color, and white tint
+controls appear only in Standby. Sound restores the last musical effect.
 Musical effects open the live pane with six colored band shares and Hz ranges,
-sampled Pi color commands, and the active effect or standby state. Band features
+sampled Pi color commands, and the active effect or quiet state. Band features
 arrive at up to **20 Hz**; the RGB preview samples the 60 Hz renderer at **5 Hz**.
 It includes smoothing and master brightness; terminal color is approximate and
 does not measure the strip. Stale telemetry clears the preview.
@@ -127,8 +125,7 @@ waits up to 900 ms for an acknowledgement and reuses the next challenge after a
 rejection, sampling current audio without reconnecting. Capture failures and SSH
 loss retry after five seconds; normal shutdown terminates and reaps both children.
 
-The Pi’s local audio signal continues to decide dimming and standby. **Auto** and **Sound**
-allow spectral colors while sound is present; standby and missing features use
+The Pi’s local audio signal controls dimming in **Sound** mode; standby and missing features use
 the selected palette. White stays uniform and follows mode brightness like other palettes. Changing scenes
 does not stop the optional laptop publisher; disable its service if unwanted.
 
@@ -172,13 +169,12 @@ and `garage_dual`). Existing endpoint customizations survive reinstallation.
 The enabled user unit starts with the laptop session and reconnects when the Pi
 returns. It does not select a scene or alter laptop routing/volume/mute.
 
-Reopen **SUPER+SPACE → Sound Lighting**, select **Warble**, and choose **Auto**.
+Reopen **SUPER+SPACE → Sound Lighting**, select **Warble**, and choose **Sound**.
 Alternatively, on the Pi:
 
 ```sh
-sudo lights source spectrum
-sudo lights mode auto
-sudo lights quiet 10
+sudo lights effect warble
+sudo lights mode sound
 ```
 
 Play music. The music pane shows the band balance, a strip preview, local FFT duration,
@@ -203,7 +199,7 @@ settings.pop('color_source', None)
 settings.pop('frequency_style', None)
 settings.pop('punch', None)
 if settings.get('behavior') == 'sound':
-    settings['behavior'] = 'auto'
+    settings['behavior'] = 'idle'
 if settings.get('scene') == 'spectrum':
     settings['scene'] = 'rainbow'
 atomic_json(p, settings)
@@ -291,3 +287,28 @@ had 299/300 healthy observations, one delayed acknowledgement observation, and
 no new reconnect. This demonstrates variable IP delivery, but does not isolate
 RF interference, the access point, or the Pi's wireless driver. Power saving
 was restored to its original enabled state; no permanent network tuning was made.
+
+## Compact timing and source panels
+
+Standby shows palette/color, brightness, and control-connection health. Sound
+shows Flow/Warble/Punch, brightness, laptop FFT bands, Pi Bluetooth PCM, timing,
+and IP/SSH health. Raw counters and fault details are expandable in Diagnostics.
+The duplicate dB meter, recurring capture-format/timing prose, and unused USB
+rows are removed.
+
+Timing lists **Now** and **10s avg**, in milliseconds:
+
+- **FFT compute:** laptop analysis duration.
+- **FFT SSH round trip:** FFT send to Pi receiver acknowledgement, including receiver processing.
+- **Pi FFT data age:** the Pi-reported time since its latest FFT receipt, plus time cached by the dashboard. Transit of the telemetry itself is not clock-calibrated. This is freshness, not end-to-end audio/light latency.
+
+The rolling arithmetic averages use observed samples from the preceding ten
+seconds; warm-up uses only available observations. Repeated redraws do not
+re-count FFT/RTT samples. Missing samples show a dash, not zero. Recent averages
+remain visible during a short outage and expire after ten seconds. Switching
+modes resets the timing window.
+
+Auto mode, its CLI command/shortcut, quiet timeout setting, and timed transitions
+have been removed. Reading an older saved configuration maps Auto to Sound and
+discards the timeout; the next save writes only current fields. There is no Auto
+mode in the running engine.

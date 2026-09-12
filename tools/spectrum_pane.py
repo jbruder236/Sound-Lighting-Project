@@ -93,12 +93,12 @@ class StripPreview(Static):
 
 class SpectrumPane(Vertical):
     def compose(self) -> ComposeResult:
-        yield Label('music · live', classes='eyebrow')
+        yield Label('music · laptop FFT', classes='eyebrow')
+        yield Static('', id='fft-source', classes='muted', markup=False)
         yield Static('', id='spectrum-control', markup=False)
         yield BandChart(id='bands')
         yield Static('strip · live output', classes='muted')
         yield StripPreview(id='strip-preview')
-        yield Static('', id='spectrum', classes='muted', markup=False)
 
     def on_mount(self):
         self.query_one(BandChart).tooltip = 'Measured energy shares · fixed expanded bar scale · fast attack, 90 ms release · falling peak marks · live feed up to 20 Hz'
@@ -116,14 +116,13 @@ class SpectrumPane(Vertical):
         preview.refresh()
         palette = 'White' if data.get('scene') == 'workshop' else data.get('scene', 'palette').title()
         fault = music_fault(data)
+        publisher = data.get('publisher')
+        source = f"{publisher.get('target', 'audio')}.monitor · capture {publisher.get('capture', 'unknown')}" if publisher and publisher.get('fresh') else 'Laptop monitor → FFT → Pi over IP'
+        self.query_one('#fft-source', Static).update(source)
         state = (fault if fault else
                  'Pi engine status missing or stale — see Link' if stale else
-                 ('Punch · notes → color · level → contrast' if data.get('frequency_style') == 'punch'
-                  else 'Warble · center → ends · musical ripples' if data.get('frequency_style') == 'warble'
-                  else 'Flow · musical color · smooth glow') if data.get('spectrum_active') else
+                 data.get('frequency_style', 'flow').title() + ' · active' if data.get('spectrum_active') else
                  f'{palette} · standby' if data.get('mode') == 'idle' else
-                 f'{palette} · quiet glow' if data.get('mode') == 'quiet' else
+                 'Quiet · waiting for music' if data.get('mode') == 'quiet' else
                  f'{palette} fallback · no tonal signal')
         self.query_one('#spectrum-control', Static).update(state)
-        self.query_one('#spectrum', Static).update('FFT — · feed unavailable' if not receiving else
-            f"FFT {data.get('spectrum_fft_ms', 0):g} ms · SSH {data.get('spectrum_ssh_rtt_ms', 0):g} ms RTT · age {data.get('spectrum_age_ms', 0)} ms")

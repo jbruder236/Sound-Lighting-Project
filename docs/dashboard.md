@@ -4,7 +4,7 @@ The `TUI` branch adds a terminal remote to the existing light service. One proce
 still owns GPIO. Opening a dashboard starts no recorder, changing a control needs
 no restart, and closing it leaves the lights on.
 
-![Frequency pane preview](images/spectrum.png)
+![Sound layout with illustrative readings](images/spectrum.png)
 
 ## Open it
 
@@ -31,15 +31,15 @@ agent; the light service and laptop audio helper keep running.
 
 On the Pi: `sudo lights tui` still works after `bash install/install-tui.sh`.
 For observation only on the laptop: `sound-lighting --read-only`.
-Use a terminal around **100 columns × 52 rows** for the full view. The music pane sits beside the controls. Narrower windows
+Use a terminal around **110 columns × 38 rows** for the full view. The music pane sits beside the controls. Narrower windows
 stack the panels; scroll or Tab to reach the remaining controls. The app tiles,
 resizes, and moves between workspaces normally; it no longer forces a floating size.
 
 | Control | What happens |
 | --- | --- |
-| Mode / S / R / A | Standby keeps the selected palette; Sound stays reactive and dims while quiet; Auto returns to standby after 10 seconds without detected audio. |
-| Effect / F | Palette uses your colorway; Flow (F), Warble, and Punch choose musical colors in one click. Warble adds gentle center-out ripples. Punch exposes its intensity slider beside the effect buttons. |
-| Palette | Every option shows colored swatches. With a musical effect selected, this is the standby/fallback palette. |
+| Mode / S / R | Standby shows palette/color controls; Sound shows musical effects and stays dim while quiet. |
+| Effect / F | Sound offers Flow (F), Warble, and Punch, which choose musical colors in one click. Warble adds gentle center-out ripples. Punch exposes its intensity slider beside the effect buttons. |
+| Palette | Shown only in Standby, with colored swatches. The choice is retained as the fallback during FFT outages. |
 | Brightness | Drag for live updates; Shift-drag is finer. Arrows change 1%, PgUp/PgDn 10%, Home/End reach the limits. Zero stays dark, including after reboot. |
 | Punch · gentle ↔ vivid | Shown beside Effect → Punch. 0 is gentle, 50 is the balanced tuning, 100 is most vivid; fast attack stays constant. |
 | White · warm ↔ cool | Choose Palette → White, then drag or use arrow keys to adjust its tint. 0 is warm, 100 cool; 50 preserves the original Workshop white. |
@@ -72,39 +72,28 @@ hover/focus highlighting, and a warm/cool track make controls easier to read. CL
 
 ## Read the room
 
-- **Sound reactive / Quiet / Screensaver:** silence lasting more than 0.25 seconds
-  dims to an 8% glow multiplier in about two seconds. After the ten-second quiet
-  timeout, standby fades back in. Sound returns automatically at any point.
-  Standby bypasses this dim. Sound remains dim while silent instead of entering standby.
-- **Signal:** RMS level in dBFS, a −60 to 0 dBFS meter, and a 20-second scrolling
+- **Standby / Sound:** Sound dims during silence and never switches to Standby
+  on a timer. Standby keeps the ambient palette moving and ignores audio.
+- **Signal:** RMS level in dBFS and a 20-second scrolling
   history sampled five times per second. The graph places the rolling arithmetic mean of RMS at half-height; twice
   that mean reaches the top. Startup uses the samples collected so far. Fast transients between status updates may be missed.
-- **Capture:** frames arriving, configured 48 kHz, 16-bit mono, retry count, analyzed
-  windows, largest observed sample peak, and windows containing near-clipping samples.
-  These counters start over with the engine. Windows are sampled for analysis;
-  they are not a packet count or a guarantee of detecting every clipped sample.
-- **Timing:** a 1,024-sample analysis window is **21.33 ms** at 48 kHz.
-  The **20 ms request** is the recorder’s PipeWire buffer latency setting, not a
-  measured transport delay ([PipeWire reference](https://docs.pipewire.org/1.4/page_man_pw-cat_1.html)).
-  End-to-end latency explicitly reads **unmeasured**. Bluetooth buffering, a
-  30/60 Hz render loop, and intentional smoothing add delay; these components cannot
-  simply be summed into an accurate total. Measuring the AUX/light offset requires
-  a synchronized loopback or external light/audio recording. Frame age is freshness,
-  not latency.
-- **Connection:** connected Bluetooth audio peers and the active PipeWire route
-  into the lighting sink, checked every five seconds. USB presence is reported
-  separately; the dashboard does not route USB audio.
-- **Runtime:** engine/recorder PIDs, uptime, and last captured frame age. Missing
-  or more than five-second-old status is marked offline/stale. Saved controls can
-  still be changed while offline, but take effect only when the engine returns.
+- **Bluetooth audio:** source/route, PCM availability, RMS and the sound-history graph.
+  Retry and clipping counts appear only when nonzero.
+- **Timing:** current and 10-second averages for laptop FFT compute, FFT SSH round
+  trip, and Pi FFT data age. Hover over the table for definitions. These are not
+  sound-to-light latency measurements.
+- **IP connections:** control SSH, engine availability, FFT delivery and Pi receipt.
+  Recent fault indicators lead to expandable Diagnostics with raw evidence,
+  capture counters, engine/recorder PIDs and uptime. Pi observations become unknown
+  when control SSH is unavailable.
 
 An open capture sink can produce silent frames without a connected laptop.
 Bluetooth connected, routed audio, and audible signal are separate observations.
 End-to-end latency, radio packet loss, and the AUX/Bluetooth timing offset are not
 measured. Audio inspection failures appear on the dashboard and retry automatically.
 
-The warm/cool slider appears when **Palette → White** is selected. Musical effects
-keep the standby colorway available without showing unrelated white controls.
+The warm/cool slider appears when **Palette → White** is selected. Sound hides the palette and white controls entirely; the saved palette is retained
+for Standby and missing-FFT fallback.
 The band display updates at up to 20 Hz over SSH, with bold fractional blocks,
 90 ms release, and falling peak marks; the sound history retains its 20-second view.
 
@@ -200,7 +189,7 @@ settings.pop('color_source', None)
 settings.pop('frequency_style', None)
 settings.pop('punch', None)
 if settings.get('behavior') == 'sound':
-    settings['behavior'] = 'auto'
+    settings['behavior'] = 'idle'
 if settings.get('scene') not in ('rainbow', 'aurora', 'workshop'):
     settings['scene'] = 'rainbow'
 atomic_json(path, settings)
@@ -211,3 +200,10 @@ sudo bash install/install.sh
 ```
 
 The dashboard environment can remain installed for your next visit to `TUI`.
+
+The compact **Timing** panel shows current values and 10-second rolling averages
+for FFT compute time, FFT SSH round trip, and Pi FFT data age. **Music · laptop
+FFT** identifies the laptop monitor source; **Bluetooth audio · Pi input** shows
+the separate Pi PCM path. **IP · SSH connections** prioritizes control, engine,
+and FFT delivery health; expand Diagnostics for counters and recent fault
+details. Sound-only panels are hidden in Standby. See [timing definitions](spectrum.md#compact-timing-and-source-panels).

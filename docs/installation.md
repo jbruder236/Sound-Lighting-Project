@@ -3,10 +3,9 @@
 From **0.2.0**, the Pi starts colorful, moving light at boot, even without a laptop,
 Bluetooth connection, USB sound card, or desktop login.
 
-When audio arrives, brightness smoothly starts following the music. On this feature branch, Auto quickly dims the glow, then after **ten seconds below the
-sound threshold**, it blends back into the idle animation.
-The colors keep flowing throughout. A connection opening by itself does not count
-as sound.
+The saved mode determines output: Standby shows the palette; Sound follows music
+and dims during silence. Fresh installations start in Standby. No timer changes
+the selected mode.
 
 ## Install on this Pi
 
@@ -30,7 +29,7 @@ stops the old lighting process, and installs:
 | `/etc/systemd/system/addy-bluetooth.service` | Starts continuous lighting at boot; restarts after unexpected failure. |
 | `~pi/.config/pipewire/pipewire.conf.d/30-lighting-audio.conf` | Creates `lighting_audio`, a virtual sink independent of USB/HDMI devices. |
 | `~pi/.config/wireplumber/wireplumber.conf.d/51-lighting-bluetooth.conf` | Enables headless A2DP receiving and routes Bluetooth playback to the virtual sink. |
-| `/etc/sound-lighting.json` | Saved scene, brightness, behavior, timeout, and threshold; preserved on reinstall. |
+| `/etc/sound-lighting.json` | Saved scene, brightness, mode and threshold; preserved on reinstall. |
 | `/usr/local/bin/lights` | Live control and status command. |
 | `loginctl enable-linger pi` | Starts and retains the Pi user's audio services without a desktop login. |
 
@@ -111,7 +110,7 @@ sudo systemctl enable --now addy-bluetooth.service
 ```sh
 sudo lights scene rainbow
 sudo lights brightness 80
-sudo lights quiet 10
+sudo lights mode sound
 sudo lights threshold 0.003
 lights status
 ```

@@ -10,6 +10,17 @@ from settings import Settings, SettingsWatcher, atomic_json, read_settings
 
 
 class SettingsTests(unittest.TestCase):
+    def test_saved_legacy_mode_migrates_without_restoring_removed_controls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'settings.json'
+            atomic_json(path, dict(behavior='auto', quiet_seconds=30, scene='ember', brightness=61))
+            migrated = read_settings(path)
+            self.assertEqual(migrated.behavior, 'sound')
+            self.assertEqual(migrated.color_source, 'spectrum')
+            self.assertEqual((migrated.scene, migrated.brightness), ('ember', 61))
+            self.assertNotIn('quiet_seconds', asdict(migrated))
+            self.assertEqual(SettingsWatcher(path, Settings()).reload(), migrated)
+
     def test_rejects_unsafe_and_mistyped_values(self):
         for values in ({'brightness': -1}, {'brightness': 256}, {'brightness': True},
                        {'quiet_seconds': float('nan')}, {'threshold': 0},
@@ -42,7 +53,9 @@ class SettingsTests(unittest.TestCase):
     def test_legacy_spectrum_migrates_and_new_modes_validate(self):
         migrated = Settings.parse({'scene': 'spectrum'})
         self.assertEqual((migrated.scene, migrated.color_source), ('rainbow', 'spectrum'))
-        self.assertEqual(migrated.quiet_seconds, 10)
+        self.assertFalse(hasattr(migrated, 'quiet_seconds'))
+        with self.assertRaises(ValueError):
+            Settings.parse({'behavior': 'auto'})
         self.assertEqual(Settings.parse({'behavior': 'sound'}).behavior, 'sound')
 
     def test_bad_update_keeps_last_good_and_recovers(self):
@@ -75,7 +88,7 @@ class SettingsTests(unittest.TestCase):
     def test_atomic_write_roundtrip(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'settings.json'
-            expected = Settings(brightness=128, quiet_seconds=30)
+            expected = Settings(brightness=128, threshold=.01)
             atomic_json(path, asdict(expected))
             self.assertEqual(read_settings(path), expected)
             self.assertEqual(list(Path(directory).iterdir()), [path])

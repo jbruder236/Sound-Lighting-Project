@@ -22,18 +22,16 @@ def main():
     commands.add_parser('config', help='Show saved settings')
     scene = commands.add_parser('scene', help='Crossfade to a scene')
     scene.add_argument('value', choices=SCENES)
-    color = commands.add_parser('color', help='Set a hex color and crossfade to the custom scene')
+    color = commands.add_parser('color', help='Set the Standby custom color')
     color.add_argument('value')
     white = commands.add_parser('white', help='Steady white tint: 0 warm, 50 original Workshop, 100 cool')
     white.add_argument('value', type=int)
     brightness = commands.add_parser('brightness', help='Set brightness percentage (0..100)')
     brightness.add_argument('value', type=int)
-    behavior = commands.add_parser('mode', help='Standby, forced sound, or automatic sound/standby')
-    behavior.add_argument('value', choices=('auto', 'standby', 'idle', 'sound'))
-    source = commands.add_parser('source', help='Palette colors or frequency-driven colors')
-    source.add_argument('value', choices=('palette', 'spectrum'))
-    quiet = commands.add_parser('quiet', help='Seconds of silence before returning to idle')
-    quiet.add_argument('value', type=float)
+    behavior = commands.add_parser('mode', help='Standby palette or music-driven Sound')
+    behavior.add_argument('value', choices=('standby', 'idle', 'sound'))
+    effect = commands.add_parser('effect', help='Sound effect: Flow, Warble, or Punch')
+    effect.add_argument('value', choices=('flow', 'warble', 'punch'))
     threshold = commands.add_parser('threshold', help='Normalized RMS sound threshold')
     threshold.add_argument('value', type=float)
     args = parser.parse_args()
@@ -46,7 +44,7 @@ def main():
             else:
                 print(f"Sound Lighting {data['version']} | {'STALE' if stale else data['state']} | {data['scene']}")
                 print(f"Brightness {data['brightness_percent']}% | input {data['audio']} | RMS {data['rms']:.4f}")
-                print(f"Mode {data['mode']} | quiet timeout {data['quiet_seconds']:g}s | uptime {data['uptime_seconds']:.0f}s")
+                print(f"Mode {data['mode']} | uptime {data['uptime_seconds']:.0f}s")
                 if data.get('settings_error'):
                     print('Settings error: ' + data['settings_error'])
             return 1 if stale or data['state'] != 'running' else 0
@@ -65,10 +63,10 @@ def main():
             values.update(white=args.value, scene='workshop', color_source='palette')
         elif args.command == 'mode':
             values['behavior'] = 'idle' if args.value == 'standby' else args.value
-        elif args.command == 'source':
-            values['color_source'] = args.value
+        elif args.command == 'effect':
+            values.update(frequency_style=args.value, color_source='spectrum')
         else:
-            key = {'scene': 'scene', 'mode': 'behavior', 'quiet': 'quiet_seconds', 'threshold': 'threshold'}[args.command]
+            key = {'scene': 'scene', 'threshold': 'threshold'}[args.command]
             values[key] = args.value
         result = Settings.parse(values)
         atomic_json(args.config, asdict(result))

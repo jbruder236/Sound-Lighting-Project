@@ -120,7 +120,7 @@ class PunchTests(unittest.TestCase):
         self.assertEqual(len(set(hues)), 6)
         self.assertLess(max(map(max, punch.frame(100, {'bands': [0]*6}, 1))), 10)
 
-    def test_fast_return_preserves_quiet_and_auto_timeout(self):
+    def test_fast_return_preserves_quiet_without_mode_transition(self):
         state = LightState(0)
         for i in range(1, 61):
             state.update(i/60, .1, fast=True)
@@ -130,6 +130,6 @@ class PunchTests(unittest.TestCase):
         self.assertLess(state.gain, .09)
         for i in range(121, 671):
             state.update(i/60, 0, fast=True)
-        self.assertEqual(state.mode, 'idle')
+        self.assertEqual(state.mode, 'quiet')
         state.update(11.2, .1, fast=True)
         self.assertEqual(state.mode, 'sound')

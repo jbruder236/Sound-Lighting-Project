@@ -64,6 +64,7 @@ class RemoteBackend:
         return data | {'stale': data.get('stale', True) or not self.available,
                        'control_connected': self.available, 'control_error': self.error,
                        'control_age_ms': round((now - self.received) * 1000) if self.received else None,
+                       'control_snapshot_at': self.received,
                        'control_retry_seconds': max(0, self.retry_at - now),
                        'control_last_fault': self.last_fault,
                        'publisher': self.publisher.read(now),

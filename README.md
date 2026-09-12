@@ -14,17 +14,16 @@ Laptop audio ────────────┤
                          └── Bluetooth ────► Pi ────► Addressable lights
 ```
 
-**Experimental:** [Frequency-driven color](docs/spectrum.md) on `feature/spectral-color`.
-A laptop FFT gives bass, mids, and highs their own colors; the Pi keeps its quiet
-and standby behavior. Choose **Warble + Auto** in the dashboard. A dedicated pane shows the frequency
-balance and outgoing colors; palette options have swatches. Standby, Sound, and
-Auto are visible buttons. The **Effect** row puts **Flow**, **Warble**, and **Punch** one click away: smooth musical color,
-gentle center-out ripples, or adjustable contrast. Auto uses a **10-second** quiet window.
+[Frequency-driven color](docs/spectrum.md) gives bass, mids, and highs their own
+colors. Choose **Sound → Warble**, **Flow**, or **Punch**. Sound stays dim during
+silence; **Standby** uses your selected palette. Palette/color controls appear
+only in Standby. A compact timing panel shows current and 10-second average FFT
+compute time, FFT SSH round-trip time, and Pi FFT data age.
 Adding another span? See the [dual-strip setup](docs/second-strip.md).
 
 ## Light it up
 
-**On the `TUI` branch:** an Omarchy app for the whole room.
+An Omarchy app for the whole room.
 Press **SUPER+SPACE**, search **Sound Lighting**, and open it. Eight scenes, brightness and warm/cool sliders,
 a separate color-picker window, and live sound/connection health follow your Pi.
 If it is powered off, the app stays open and retries automatically.
@@ -44,10 +43,9 @@ Want it to run whenever the Pi is powered? [Install boot startup](docs/installat
 sudo bash install/install.sh
 ```
 
-It starts in colorful standby and follows music when it arrives. Silence dims the
-glow quickly, then colorful standby returns after **ten seconds of quiet**.
-No desktop login or USB sound card needed. Existing installations retain their
-saved timeout; use `sudo lights quiet 10` for this branch’s default.
+Fresh installations start in Standby. Select Sound for musical effects; select
+Standby for ambient palettes. Your mode is saved across restarts. No desktop login
+or USB sound card is needed.
 
 After installation, make changes while the lights keep running:
 
@@ -77,14 +75,14 @@ forced kills and power loss cannot guarantee clearing.
 
 - **Color that stays colorful.** Fully saturated bands, slowly drifting along the strip.
 - **Music without the flicker.** Fast changes in sound soften into a gentle glow.
-- **Light between songs.** A brief dim settles into colorful standby after ten seconds.
+- **Light between songs.** Sound dims during silence; Standby is one click away.
 - **At home on Omarchy.** Launcher icon, your active theme, and automatic Pi reconnection.
 - **A cord less.** AUX feeds the speaker while Bluetooth carries the same audio to the Pi.
 - **No-fuss controls.** Change scenes, brightness, and sound behavior without a restart.
 
 ## Ready for the garage · 1.0.0
 
-`master` remains the tagged 1.0 release. `TUI` is the **1.1.0-dev** dashboard branch.
+The tagged 1.0 release remains in Git history; current development includes the dashboard and musical effects.
 
 | | Notes |
 | --- | --- |

@@ -29,32 +29,22 @@ PALETTES = {'sunset': (0.98, 0.10), 'ocean': (0.51, 0.10),
 
 class LightState:
     """Use actual sound, not merely an open audio device, to select the mode."""
-    def __init__(self, now, quiet_seconds=10, threshold=0.003):
-        self.quiet_seconds, self.threshold = quiet_seconds, threshold
-        self.last_sound = None
+    def __init__(self, now, threshold=0.003):
+        self.threshold = threshold
         self.last_update = now
         self.reference = 0.08
         self.envelope = self.mix = 0.0
         self.mode = 'idle'
         self.gain = 1.0
 
-    def update(self, now, rms, reactive=True, behavior='auto', fast=False):
+    def update(self, now, rms, behavior='sound', fast=False):
         dt = max(0.0, min(0.25, now - self.last_update))
         self.last_update = now
-        if rms >= self.threshold:
-            self.last_sound = now
-        self.mode = ('sound' if self.last_sound is not None and
-                     now - self.last_sound < self.quiet_seconds else 'idle')
-        if behavior == 'sound':
-            self.mode = 'sound'
-        if self.mode == 'sound' and (self.last_sound is None or now - self.last_sound > 0.25):
-            self.mode = 'quiet'
+        self.mode = 'idle' if behavior == 'idle' else 'sound' if rms >= self.threshold else 'quiet'
         self.reference = max(0.025, rms, self.reference * math.exp(-dt / 6))
         level = min(1.0, rms / self.reference) if rms >= self.threshold else 0.0
         tau = 0.45 if level > self.envelope else 1.6
         self.envelope += (level - self.envelope) * (1 - math.exp(-dt / tau))
-        if not reactive or behavior == 'idle':
-            self.mode = 'idle'
         gain = 0.08 if self.mode == 'quiet' else 1.0
         gain_tau = 0.22 if gain < self.gain else 1.0
         if fast:
@@ -235,14 +225,12 @@ def main():
     ap.add_argument('--brightness', type=int, default=255)
     ap.add_argument('--target', default=TARGET, help='PipeWire sink monitor to capture')
     ap.add_argument('--audio-user', default='pi', help='User owning the PipeWire session')
-    ap.add_argument('--quiet-seconds', type=float, default=10)
+    ap.add_argument('--mode', choices=('standby', 'sound'), default='standby')
     ap.add_argument('--threshold', type=float, default=0.003, help='Sound threshold as normalized RMS (0..1)')
     ap.add_argument('--audio-only', action='store_true', help='Test audio and mode transitions without GPIO')
     args = ap.parse_args()
     if not math.isfinite(args.seconds) or args.seconds < 0:
         ap.error('Duration must be finite and nonnegative')
-    if not math.isfinite(args.quiet_seconds) or args.quiet_seconds <= 0:
-        ap.error('Quiet timeout must be finite and positive')
     if not math.isfinite(args.threshold) or not 0 < args.threshold <= 1:
         ap.error('Threshold must be greater than 0 and at most 1')
     if not 1 <= args.count <= 2000 or not 0 <= args.brightness <= 255:
@@ -253,7 +241,7 @@ def main():
     try:
         initial = read_settings(args.config) if args.config else Settings.parse({
             'scene': args.scene, 'brightness': args.brightness,
-            'quiet_seconds': args.quiet_seconds, 'threshold': args.threshold})
+            'behavior': 'idle' if args.mode == 'standby' else 'sound', 'threshold': args.threshold})
     except (OSError, ValueError) as error:
         ap.error(str(error))
     watcher = SettingsWatcher(args.config, initial)
@@ -284,7 +272,7 @@ def main():
             strip.begin()
             initialized = True
         start = time.monotonic()
-        state = LightState(start, initial.quiet_seconds, initial.threshold)
+        state = LightState(start, initial.threshold)
         punch = Punch(start)
         warble = Warble()
         config = initial
@@ -293,7 +281,7 @@ def main():
         brightness = float(initial.brightness)
         previous_pixels = None
         last_status_error = None
-        print(f'Mode: idle. Sound returns automatically; quiet timeout {initial.quiet_seconds:g}s.', flush=True)
+        print(f'Mode: {initial.behavior}. Standby and Sound are selected explicitly.', flush=True)
         while not stopping:
             now = time.monotonic()
             if args.seconds and now - start >= args.seconds:
@@ -302,12 +290,12 @@ def main():
             last_render = now
             if now >= next_settings:
                 config = watcher.reload()
-                state.quiet_seconds, state.threshold = config.quiet_seconds, config.threshold
+                state.threshold = config.threshold
                 next_settings = now + .1
             rms = reader.poll(now)
             max_rms = max(max_rms, rms)
             previous_mode = state.mode
-            fast = config.color_source == 'spectrum'
+            fast = config.behavior == 'sound'
             state.update(now, rms, behavior=config.behavior, fast=fast)
             if state.mode != previous_mode:
                 print(f'Mode: {state.mode} (RMS={rms:.4f}).', flush=True)
@@ -352,8 +340,6 @@ def main():
                         'strip_preview': output_preview(previous_pixels, brightness),
                         'output_gain_percent': round(state.gain * 100),
                         'rms': round(rms, 5),
-                        'sound_age_seconds': None if state.last_sound is None else round(now - state.last_sound, 1),
-                        'quiet_seconds': config.quiet_seconds,
                         'settings_error': watcher.error,
                     })
                     last_status_error = None

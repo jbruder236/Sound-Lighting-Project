@@ -5,6 +5,32 @@ import time
 # before calling capture stalled; the sender's raw PCM cutoff remains 150 ms.
 CAPTURE_DISPLAY_GRACE = .6
 
+
+def link_summary(data, sound=True):
+    connected = data.get('control_connected', not data.get('stale', True))
+    lines = ['Control: ' + ('connected' if connected else 'offline · ' + data.get('control_error', 'waiting for Pi'))]
+    lines.append('Engine: ' + ('unknown' if not connected else 'status stale' if data.get('stale', True) else 'running'))
+    if not sound:
+        return '\n'.join(lines)
+    publisher = data.get('publisher')
+    if publisher is not None:
+        if not publisher.get('fresh'):
+            lines.append('FFT sender: ' + publisher.get('problem', 'unavailable'))
+        else:
+            state = publisher.get('transport', 'unknown')
+            lines.append('FFT delivery: ' + {'receiving': 'acknowledged', 'delayed': 'late packet rejected',
+                         'connecting': 'connecting', 'retrying': 'reconnecting · see Diagnostics'}.get(state, state))
+            if publisher.get('rejected') or publisher.get('reconnects'):
+                lines.append(f"Late {publisher.get('rejected', 0)} · reconnects {publisher.get('reconnects', 0)}")
+    lines.append('Pi FFT feed: ' + ('unknown while control SSH is offline' if not connected else
+                 'fresh' if data.get('spectrum') == 'receiving' else data.get('spectrum_reason', 'missing or expired')))
+    events = (publisher or {}).get('events', [])
+    if events:
+        lines.append('Last FFT fault ' + time.strftime('%H:%M:%S', time.localtime(events[0]['at'])) + ' · Diagnostics')
+    if data.get('control_last_fault'):
+        lines.append('Last control fault ' + time.strftime('%H:%M:%S', time.localtime(data['control_last_fault']['at'])) + ' · Diagnostics')
+    return '\n'.join(lines)
+
 def music_fault(data, now=None):
     now = time.monotonic() if now is None else now
     if data.get('control_connected') is False:

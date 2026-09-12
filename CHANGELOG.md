@@ -1,5 +1,16 @@
 # Version notes
 
+## 1.2.0-dev · explicit modes and compact timing
+
+- Remove Auto mode, its shortcut/CLI, timeout setting, and timed transitions.
+  Older saved Auto settings migrate to Sound; saved brightness and effects stay intact.
+- Standby owns palette/color/white controls; Sound offers Flow, Warble, and Punch.
+  Hide panels and keyboard shortcuts that do not apply to the selected mode.
+- Add current and 10-second rolling-average FFT compute, FFT SSH round-trip,
+  and Pi FFT data-age statistics. Do not count missing observations as zero.
+- Separate laptop FFT, Pi Bluetooth PCM, and IP/SSH health. Collapse raw
+  diagnostics and remove the duplicate audio meter and repeated timing rows.
+
 ## Experimental · feature/spectral-color
 
 **Connection diagnostics:** Separate laptop capture/FFT, feature SSH, Pi receipt,

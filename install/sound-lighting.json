@@ -1,7 +1,6 @@
 {
   "scene": "rainbow",
   "brightness": 255,
-  "behavior": "auto",
-  "quiet_seconds": 10,
+  "behavior": "idle",
   "threshold": 0.003
 }

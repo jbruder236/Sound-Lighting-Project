@@ -10,56 +10,42 @@ spec.loader.exec_module(lighting)
 
 
 class ModeTests(unittest.TestCase):
-    def test_starts_in_idle_without_audio(self):
+    def test_standby_ignores_audio_until_sound_is_selected(self):
         state = lighting.LightState(0)
-        state.update(60, 0)
+        state.update(60, .1, behavior='idle')
         self.assertEqual(state.mode, 'idle')
         self.assertEqual(state.mix, 0)
-
-    def test_quiet_timeout_and_immediate_return(self):
-        state = lighting.LightState(0, quiet_seconds=15)
-        state.update(1, 0.1)
-        self.assertEqual(state.mode, 'sound')
-        state.update(15.99, 0)
-        self.assertEqual(state.mode, 'quiet')
-        state.update(16, 0)
-        self.assertEqual(state.mode, 'idle')
-        state.update(16.1, 0.1)
+        state.update(60.1, .1, behavior='sound')
         self.assertEqual(state.mode, 'sound')
 
-    def test_three_modes_and_ten_second_auto_boundary(self):
+    def test_sound_never_enters_standby_during_silence(self):
         state = lighting.LightState(0)
         state.update(1, .1)
-        state.update(10.99, 0)
-        self.assertEqual(state.mode, 'quiet')
-        state.update(11, 0)
-        self.assertEqual(state.mode, 'idle')
-        state.update(12, .1, behavior='idle')
-        self.assertEqual(state.mode, 'idle')
-        state.update(30, 0, behavior='sound')
-        self.assertEqual(state.mode, 'quiet')  # Forced Sound never enters standby.
-        state.update(30.1, .1, behavior='sound')
+        for now in (2, 15, 60, 3600):
+            state.update(now, 0)
+            self.assertEqual(state.mode, 'quiet')
+        state.update(3600.1, .1)
         self.assertEqual(state.mode, 'sound')
-        never_heard_audio = lighting.LightState(0)
-        never_heard_audio.update(1, 0, behavior='sound')
-        self.assertEqual(never_heard_audio.mode, 'quiet')
+        never_heard = lighting.LightState(0)
+        never_heard.update(1, 0)
+        self.assertEqual(never_heard.mode, 'quiet')
 
-    def test_noise_does_not_reset_timeout(self):
+    def test_below_threshold_noise_stays_quiet(self):
         state = lighting.LightState(0)
-        state.update(1, 0.1)
-        for i in range(2, 17):
-            state.update(i, 0.002)
-        self.assertEqual(state.mode, 'idle')
+        for i in range(1, 100):
+            state.update(i, .002)
+        self.assertEqual(state.mode, 'quiet')
+        self.assertLess(state.gain, .09)
 
     def test_crossfade_is_gradual_and_reversible(self):
-        state = lighting.LightState(0, quiet_seconds=1)
-        state.update(0.03, 0.1)
+        state = lighting.LightState(0)
+        state.update(.03, .1)
         self.assertGreater(state.mix, 0)
-        self.assertLess(state.mix, 0.05)
+        self.assertLess(state.mix, .05)
         for i in range(2, 100):
-            state.update(i * 0.03, 0.1)
+            state.update(i * .03, .1)
         before = state.mix
-        state.update(4, 0)
+        state.update(4, .1, behavior='idle')
         self.assertEqual(state.mode, 'idle')
         self.assertGreater(state.mix, 0)
         self.assertLess(state.mix, before)
@@ -86,7 +72,7 @@ class ModeTests(unittest.TestCase):
         for x, y in zip(a, b):
             self.assertEqual(x.index(min(x)), y.index(min(y)))
 
-    def test_silence_dims_quickly_then_standby_recovers(self):
+    def test_silence_dims_until_standby_is_explicitly_selected(self):
         state = lighting.LightState(0)
         for i in range(1, 31):
             state.update(i / 30, 0.1)
@@ -96,9 +82,11 @@ class ModeTests(unittest.TestCase):
         self.assertLess(state.gain, 0.13)
         for i in range(61, 451):
             state.update(i / 30, 0)
-        self.assertEqual(state.mode, 'idle')
+        self.assertEqual(state.mode, 'quiet')
+        for i in range(451, 651):
+            state.update(i / 30, 0, behavior='idle')
         self.assertGreater(state.gain, 0.95)
-        state.update(15.1, 0.1)
+        state.update(22, 0.1)
         self.assertEqual(state.mode, 'sound')
 
 
@@ -157,7 +145,7 @@ class SceneTests(unittest.TestCase):
 
     def test_idle_override_does_not_react_to_loud_audio(self):
         state = lighting.LightState(0)
-        state.update(1, 1.0, reactive=False)
+        state.update(1, 1.0, behavior='idle')
         self.assertEqual(state.mode, 'idle')
         self.assertEqual(state.mix, 0)
 

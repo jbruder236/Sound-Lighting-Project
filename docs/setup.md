@@ -6,7 +6,7 @@ The Dell sends audio to its headphone jack and the paired Pi Bluetooth receiver.
 The Pi routes incoming Bluetooth playback to `lighting_audio`, a virtual sink.
 Python captures its monitor with `pw-record`. No USB card or aux cable is required.
 
-For automatic startup and sound/idle transitions, follow [installation](installation.md).
+For boot startup and saved Standby/Sound modes, follow [installation](installation.md).
 This setup targets user `pi` and the existing repository path on the Pi.
 
 ## Hardware
@@ -130,8 +130,8 @@ sudo systemctl stop addy-bluetooth.service
 sudo journalctl -u addy-bluetooth.service -n 15 --no-pager
 ```
 
-It starts automatically at boot, displays idle color without audio, and switches
-between sound and idle modes with a 15-second quiet timeout. See the
+It starts at boot in the saved mode. Standby displays the palette; Sound uses
+musical effects and dims while silent. Modes change only when selected. See the
 [installation guide](installation.md) for tuning and removal.
 
 ## Fast iteration
