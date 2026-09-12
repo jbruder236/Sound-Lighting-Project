@@ -2,6 +2,11 @@
 
 ## Experimental · feature/spectral-color
 
+**Connection diagnostics:** Separate laptop capture/FFT, feature SSH, Pi receipt,
+dashboard SSH, and Bluetooth/engine states. Keep bounded local fault history and
+process errors; expire cached FFT telemetry during dashboard stalls. Updating
+code requires restarting the publisher and reopening the dashboard.
+
 **FFT recovery:** Delayed acknowledgements get up to 900 ms to return; rejected
 packets use the next challenge without a five-second reconnect. Receiver expiry
 and stale-feature fallback stay unchanged. Wide music charts now show all six

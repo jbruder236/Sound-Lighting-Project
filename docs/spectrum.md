@@ -246,3 +246,48 @@ status-file writes are needed on the Pi. The bars use a fixed expanded scale,
 15 ms attack, 90 ms release, bold fractional blocks, theme gradients, and falling
 peak marks. Percentages remain measured band shares; display smoothing never
 changes the LEDs. Stale input clears the bars and peak marks.
+
+## Identify a failure in the dashboard
+
+The FFT feed and Bluetooth audio are separate paths. The Music panel names the
+current FFT fault; Link shows the evidence for each stage and the last faults
+with timestamps. A recovered connection does not erase the last fault.
+
+| Link row | Meaning / next check |
+| --- | --- |
+| Laptop publisher | A local heartbeat, independent of SSH. Missing or older than two seconds: start/restart `sound-lighting-spectrum.service` and inspect its journal. It also detects a publisher configured for a different Pi. |
+| Laptop audio | PCM from `garage_dual.monitor`. Missing/stalled capture identifies the laptop/PipeWire stage; the capture process error is retained. Captured silence is not a broken connection. |
+| Laptop FFT | Last analysis time and compute duration. Analysis waits for audio and an available receiver connection. |
+| FFT → Pi over SSH | Receiver startup, send, acknowledgement, delayed-packet rejection, or retry. SSH/receiver stderr is retained, including authentication, missing files, and sudo errors. An acknowledgement timeout cannot alone distinguish IP delay from a stalled Pi receiver. |
+| Pi FFT receipt | Missing file, invalid/unreadable data, expired packet, waiting laptop capture, silence, or fresh features. The 750 ms expiry stays enforced. |
+| Dashboard SSH | A separate connection for controls and return telemetry. If it stops, Pi receipt and Bluetooth state become unknown; cached FFT age continues to increase instead of freezing. |
+| Bluetooth → Pi / Pi audio capture | Peer/route inspection and PCM received by the engine. Bluetooth can work while FFT SSH fails, and vice versa. Route inspection refreshes every five seconds; engine telemetry updates at 5 Hz. |
+
+The publisher writes its bounded heartbeat at 5 Hz to
+`$XDG_RUNTIME_DIR/sound-lighting/publisher.json` (normally
+`/run/user/1000/sound-lighting/publisher.json`). It keeps five recent fault events;
+the dashboard shows the latest two plus the last dashboard SSH failure. Counts
+and publisher history reset when the publisher restarts; its journal retains
+logged faults. These are sampled observations, not a guarantee that every
+sub-sample hardware interruption can be identified.
+
+After updating laptop code, restart `sound-lighting-spectrum.service` and reopen
+the dashboard. Merging or pulling Git changes does not reload a running Python
+process. Update the Pi's `tools/remote_agent.py` and
+`RpiLightStripCodes/spectrum.py` together for detailed receipt reasons; old Pi
+versions retain a generic missing/expired indication.
+
+### Diagnostic observation · 2026-09-11
+
+The laptop publisher had remained running since September 7 and had not loaded
+the merged recovery fix. Restarting it ended the rapid reconnect loop. A later
+30-second sample still observed an FFT acknowledgement timeout while laptop PCM,
+Pi Bluetooth routing/capture, and dashboard SSH remained available. The updated
+TUI identified that transport failure and retained it after recovery.
+
+An additional 150-ping sample with Pi Wi-Fi power saving temporarily disabled
+lost four packets (2.7%) and measured 2–347 ms RTT. The simultaneous FFT sample
+had 299/300 healthy observations, one delayed acknowledgement observation, and
+no new reconnect. This demonstrates variable IP delivery, but does not isolate
+RF interference, the access point, or the Pi's wireless driver. Power saving
+was restored to its original enabled state; no permanent network tuning was made.

@@ -9,6 +9,7 @@ from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.widgets import Label, Static
 from spectrum import BANDS, HUES, PUNCH_HUES
+from connection_health import music_fault
 
 COLORS = ['#' + ''.join(f'{round(c*255):02x}' for c in colorsys.hsv_to_rgb(h, 1, 1)) for h in HUES]
 RANGES = ('40–160', '160–400', '400–1k', '1k–2.5k', '2.5k–6k', '6k–12k')
@@ -105,7 +106,7 @@ class SpectrumPane(Vertical):
 
     def show_status(self, data):
         stale = data.get('stale', True)
-        receiving = not stale and data.get('spectrum') == 'receiving'
+        receiving = data.get('control_connected', not stale) and data.get('spectrum') == 'receiving'
         chart = self.query_one(BandChart)
         hues = PUNCH_HUES
         chart.band_colors = ['#' + ''.join(f'{round(c*255):02x}' for c in colorsys.hsv_to_rgb(h, 1, 1)) for h in hues]
@@ -114,13 +115,14 @@ class SpectrumPane(Vertical):
         preview.colors = data.get('strip_preview', []) if not stale else []
         preview.refresh()
         palette = 'White' if data.get('scene') == 'workshop' else data.get('scene', 'palette').title()
-        state = ('Offline · waiting for Pi' if stale else
+        fault = music_fault(data)
+        state = (fault if fault else
+                 'Pi engine status missing or stale — see Link' if stale else
                  ('Punch · notes → color · level → contrast' if data.get('frequency_style') == 'punch'
                   else 'Warble · center → ends · musical ripples' if data.get('frequency_style') == 'warble'
                   else 'Flow · musical color · smooth glow') if data.get('spectrum_active') else
                  f'{palette} · standby' if data.get('mode') == 'idle' else
                  f'{palette} · quiet glow' if data.get('mode') == 'quiet' else
-                 f'{palette} fallback · laptop unavailable' if not receiving else
                  f'{palette} fallback · no tonal signal')
         self.query_one('#spectrum-control', Static).update(state)
         self.query_one('#spectrum', Static).update('FFT — · feed unavailable' if not receiving else

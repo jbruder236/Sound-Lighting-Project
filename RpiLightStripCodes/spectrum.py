@@ -37,6 +37,7 @@ class SpectrumReader:
         self.next_read = 0
         self.packet = None
         self.received = None
+        self.problem = 'No FFT packet received yet'
 
     def poll(self, now):
         if now >= self.next_read:
@@ -51,17 +52,31 @@ class SpectrumReader:
                 if type(received) not in (int, float) or not math.isfinite(received):
                     raise ValueError('Invalid receipt time')
                 self.packet, self.received = validate(data), received
-            except (OSError, ValueError, KeyError, TypeError):
+                self.problem = None
+            except FileNotFoundError:
                 self.packet, self.received = None, None
+                self.problem = 'No FFT packet file on Pi — publisher has not delivered features'
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                self.packet, self.received = None, None
+                self.problem = f'Pi FFT file unreadable or invalid: {error}'
         fresh = self.received is not None and 0 <= now - self.received < TTL
         return self.packet if fresh and self.packet['capture_active'] else None
 
     def status(self, now):
         packet = self.poll(now)
+        age = now - self.received if self.received is not None else None
+        reason = (self.problem if self.problem else
+                  'Pi FFT timestamp is from a different boot or clock' if age < 0 else
+                  f'Pi FFT feed expired — last packet {age:.1f}s ago' if age >= TTL else
+                  'Laptop capture is waiting — SSH packets reach Pi, but contain no audio' if not self.packet['capture_active'] else
+                  'Audio captured; below analysis threshold or no energy in 40 Hz–12 kHz' if not max(packet['bands']) else
+                  'Fresh FFT features received')
         return {'spectrum': 'receiving' if packet else 'waiting',
+                'spectrum_reason': reason,
+                'spectrum_ttl_ms': round(TTL * 1000),
                 'spectrum_bands': packet['bands'] if packet else [0.] * 6,
                 'spectrum_band': BANDS[max(range(6), key=lambda i: packet['bands'][i])]
                     if packet and max(packet['bands']) > 0 else None,
-                'spectrum_age_ms': round((now - self.received) * 1000) if packet else None,
+                'spectrum_age_ms': round(age * 1000) if age is not None and age >= 0 else None,
                 'spectrum_fft_ms': packet['fft_ms'] if packet else None,
                 'spectrum_ssh_rtt_ms': packet['ssh_rtt_ms'] if packet else None}

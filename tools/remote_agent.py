@@ -33,7 +33,7 @@ async def serve(backend=None):
                 config, error = None, str(problem)
             status = backend.status()
             musical = config and config.get('color_source') == 'spectrum'
-            if musical and not status.get('stale', True):
+            if musical:
                 status.update(spectrum.status(time.monotonic()))
             send({'type': 'snapshot', 'protocol': 1, 'settings': config,
                   'settings_error': error, 'status': status, 'audio': graph})

@@ -76,6 +76,39 @@ class AnalysisTests(unittest.TestCase):
 
 
 class TransportTests(unittest.IsolatedAsyncioTestCase):
+    async def test_heartbeat_creates_runtime_directory_and_reports_without_ssh(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'runtime' / 'publisher.json'
+            publisher = Publisher('rpi4', '/unused', 'unused')
+            publisher.health.data['transport'] = 'retrying'
+            task = asyncio.create_task(publisher.report(path))
+            try:
+                async with asyncio.timeout(2):
+                    while not path.exists():
+                        await asyncio.sleep(.02)
+                data = json.loads(path.read_text())
+                self.assertEqual(data['transport'], 'retrying')
+                self.assertEqual(data['host'], 'rpi4')
+                self.assertLess(time.monotonic() - data['updated_at'], 1)
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    async def test_receiver_failure_preserves_stderr_in_local_heartbeat(self):
+        publisher = Publisher('rpi4', '/unused', 'unused')
+        publisher.command = [sys.executable, '-c', 'import sys; sys.stderr.write("sudo: a password is required\\n"); sys.exit(1)']
+        task = asyncio.create_task(publisher.publish())
+        try:
+            async with asyncio.timeout(2):
+                while not publisher.health.data['reconnects']:
+                    await asyncio.sleep(.02)
+            self.assertEqual(publisher.health.data['transport'], 'retrying')
+            self.assertIn('sudo: a password is required', publisher.health.data['transport_error'])
+            self.assertIn('receiver startup', publisher.health.data['transport_error'])
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
     async def test_publisher_keeps_connection_after_delayed_rejection(self):
         with tempfile.TemporaryDirectory() as folder:
             marker = Path(folder) / 'recovered'

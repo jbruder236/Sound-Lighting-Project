@@ -7,6 +7,7 @@ import shlex
 import time
 
 from dashboard_data import Settings
+from publisher_health import PublisherStatus
 
 
 class RemoteBackend:
@@ -14,6 +15,7 @@ class RemoteBackend:
         if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.@:-]*', host):
             raise ValueError('Use an SSH hostname or configured alias')
         self.host, self.readonly = host, readonly
+        self.publisher = PublisherStatus(host, repo)
         self.command = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=3',
                         '-o', 'ConnectionAttempts=1', '-o', 'ServerAliveInterval=2',
                         '-o', 'ServerAliveCountMax=2', host,
@@ -30,6 +32,7 @@ class RemoteBackend:
         self.serial = self.attempts = 0
         self.received = self.retry_at = 0
         self.error = 'Looking for the Pi'
+        self.last_fault = None
 
     @property
     def available(self):
@@ -51,7 +54,20 @@ class RemoteBackend:
         return self.current
 
     def status(self):
-        return self.data | {'stale': self.data.get('stale', True) or not self.available}
+        now = time.monotonic()
+        data = self.data.copy()
+        # Add cache age without comparing the two machines' monotonic clocks.
+        if self.received and data.get('spectrum_age_ms') is not None:
+            data['spectrum_age_ms'] += round(max(0, now - self.received) * 1000)
+            if data['spectrum_age_ms'] >= data.get('spectrum_ttl_ms', 750):
+                data.update(spectrum='waiting', spectrum_reason='Pi FFT telemetry expired while waiting for a new dashboard snapshot')
+        return data | {'stale': data.get('stale', True) or not self.available,
+                       'control_connected': self.available, 'control_error': self.error,
+                       'control_age_ms': round((now - self.received) * 1000) if self.received else None,
+                       'control_retry_seconds': max(0, self.retry_at - now),
+                       'control_last_fault': self.last_fault,
+                       'publisher': self.publisher.read(now),
+                       'audio_graph': self.graph if self.available else {'error': 'Pi audio state unknown while dashboard SSH is offline'}}
 
     async def audio(self, target=None):
         return self.graph if self.available else {'error': self.error}
@@ -112,6 +128,7 @@ class RemoteBackend:
                             future.set_result(message)
             except (OSError, ValueError, KeyError, TimeoutError) as error:
                 self.error = str(error) or 'Connection timed out'
+                self.last_fault = {'at': time.time(), 'detail': self.error}
             finally:
                 self.connected = False
                 for future in self.pending.values():

@@ -21,6 +21,7 @@ from settings import SCENES, VERSION, Settings
 from slider import Slider
 from palette_preview import scene_label
 from spectrum_pane import SpectrumPane
+from connection_health import health_lines, music_fault
 from sound_history import SoundHistory
 
 
@@ -189,6 +190,7 @@ class Dashboard(App):
                         yield Static('', id='timing', markup=False)
                     with Vertical(classes='panel', id='connection'):
                         yield Label('link', classes='eyebrow')
+                        yield Static('', id='path-health', markup=False)
                         yield Static('Checking audio…', id='route', markup=False)
                         yield Static('', id='runtime', markup=False)
         yield Footer()
@@ -384,6 +386,7 @@ class Dashboard(App):
         if not self.is_running or not self.query('#page'):
             return
         self.data = d = self.backend.status()
+        self.query_one('#path-health', Static).update(health_lines(d | {'audio_graph': d.get('audio_graph', self.graph)}))
         stale = d['stale']
         self.query_one('#link', Static).update(self.backend.connection_text)
         if hasattr(self.backend, 'available') and not self.backend.available:
@@ -398,10 +401,12 @@ class Dashboard(App):
                     self.sync_controls(keep_draft=True)
             except (OSError, ValueError):
                 pass
+        fault = music_fault(d) if d.get('color_source', getattr(self.displayed, 'color_source', None)) == 'spectrum' else None
         self.query_one('#health', Static).update(Text(
+            '● ' + fault if fault else
             '● OFFLINE · awaiting telemetry' if stale else
             f"● LIVE   {d.get('frequency_style', 'flow').upper() if d.get('spectrum_active') else d.get('scene', '?').upper()}  · {d.get('brightness_percent', '?')}%",
-            style=(self.current_theme.warning or '#ffbf69') if stale else
+            style=(self.current_theme.warning or '#ffbf69') if stale or fault else
                   (self.current_theme.success or '#6ee7c4')))
         mode = ('No signal data' if stale else ('Sound · waiting for audio' if d.get('behavior') == 'sound' else 'Quiet → standby') if d.get('mode') == 'quiet'
                 else 'Reactive' if d.get('mode') == 'sound' else 'Standby')

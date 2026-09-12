@@ -2,7 +2,8 @@ Screen { background: $background; color: $foreground; }
 #page { padding: 0 1; scrollbar-gutter: stable; }
 #brand { color: $primary; text-style: bold; height: 1; }
 #link { color: $text-muted; height: auto; }
-#health { height: 1; margin-bottom: 1; }
+#health { height: auto; min-height: 1; margin-bottom: 1; }
+#path-health { height: auto; margin-bottom: 1; }
 #panels { height: auto; }
 .panel { border: round $primary; padding: 0 1; height: auto; }
 #control-column { width: 1fr; height: auto; margin-right: 1; }
