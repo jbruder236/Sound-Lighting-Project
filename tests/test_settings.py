@@ -10,6 +10,28 @@ from settings import Settings, SettingsWatcher, atomic_json, read_settings
 
 
 class SettingsTests(unittest.TestCase):
+    def test_sections_rate_bounds_defaults_and_saved_settings(self):
+        self.assertEqual(Settings.parse({'color_delta': 90}).sections_hz, 10)
+        for hz in (5, 10, 20, 60):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / 'settings.json'
+                atomic_json(path, asdict(Settings.parse({'sections_hz': hz})))
+                self.assertEqual(read_settings(path).sections_hz, hz)
+        for hz in (4, 61, 100, True, 5.5, '10', None):
+            with self.subTest(hz=hz), self.assertRaises(ValueError):
+                Settings.parse({'sections_hz': hz})
+
+    def test_color_delta_defaults_bounds_and_persistence(self):
+        self.assertEqual(Settings.parse({}).color_delta, 50)
+        for value in (0, 50, 100):
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / 'settings.json'
+                atomic_json(path, asdict(Settings.parse({'color_delta': value})))
+                self.assertEqual(read_settings(path).color_delta, value)
+        for value in (-1, 101, True, 50.5, '50', None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                Settings.parse({'color_delta': value})
+
     def test_saved_legacy_mode_migrates_without_restoring_removed_controls(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'settings.json'
@@ -31,7 +53,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_frequency_style_defaults_and_validation(self):
         self.assertEqual(Settings.parse({}).frequency_style, 'flow')
-        for style in ('punch', 'warble'):
+        for style in ('punch', 'warble', 'sections'):
             self.assertEqual(Settings.parse({'frequency_style': style}).frequency_style, style)
         with self.assertRaises(ValueError):
             Settings.parse({'frequency_style': 'strobe'})

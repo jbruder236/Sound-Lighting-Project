@@ -30,8 +30,10 @@ def main():
     brightness.add_argument('value', type=int)
     behavior = commands.add_parser('mode', help='Standby palette or music-driven Sound')
     behavior.add_argument('value', choices=('standby', 'idle', 'sound'))
-    effect = commands.add_parser('effect', help='Sound effect: Flow, Warble, or Punch')
-    effect.add_argument('value', choices=('flow', 'warble', 'punch'))
+    effect = commands.add_parser('effect', help='Sound effect: Flow, Warble, Punch, or Sections')
+    effect.add_argument('value', choices=('flow', 'warble', 'punch', 'sections'))
+    rate = commands.add_parser('sections-rate', help='Sections sampling rate (5..60 Hz)')
+    rate.add_argument('value', type=int)
     threshold = commands.add_parser('threshold', help='Normalized RMS sound threshold')
     threshold.add_argument('value', type=float)
     args = parser.parse_args()
@@ -65,6 +67,8 @@ def main():
             values['behavior'] = 'idle' if args.value == 'standby' else args.value
         elif args.command == 'effect':
             values.update(frequency_style=args.value, color_source='spectrum')
+        elif args.command == 'sections-rate':
+            values['sections_hz'] = args.value
         else:
             key = {'scene': 'scene', 'threshold': 'threshold'}[args.command]
             values[key] = args.value

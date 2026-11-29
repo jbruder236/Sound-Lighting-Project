@@ -38,9 +38,9 @@ resizes, and moves between workspaces normally; it no longer forces a floating s
 | Control | What happens |
 | --- | --- |
 | Mode / S / R | Standby shows palette/color controls; Sound shows musical effects and stays dim while quiet. |
-| Effect / F | Sound offers Flow (F), Warble, and Punch, which choose musical colors in one click. Warble adds gentle center-out ripples. Punch exposes its intensity slider beside the effect buttons. |
+| Effect / F | Sound offers Flow (F), Warble, Punch, and Sections. Warble adds gentle center-out ripples. Sections expands narrow song palettes around a slowly adapting 30-second color reference, then blends their movement across all 100 controllable blocks per strip. Its Sample rate slider ranges from 5–60 Hz, default 10 Hz; higher values move the contour faster. Punch exposes its intensity slider beside the effect buttons. |
 | Palette | Shown only in Standby, with colored swatches. The choice is retained as the fallback during FFT outages. |
-| Brightness | Drag for live updates; Shift-drag is finer. Arrows change 1%, PgUp/PgDn 10%, Home/End reach the limits. Zero stays dark, including after reboot. |
+| Brightness | Absolute light level during Sound playback, independent of speaker volume. Music changes color and motion; silence still dims. Drag for live updates; Shift-drag is finer. Arrows change 1%, PgUp/PgDn 10%, Home/End reach the limits. Zero stays dark, including after reboot. |
 | Punch · gentle ↔ vivid | Shown beside Effect → Punch. 0 is gentle, 50 is the balanced tuning, 100 is most vivid; fast attack stays constant. |
 | White · warm ↔ cool | Choose Palette → White, then drag or use arrow keys to adjust its tint. 0 is warm, 100 cool; 50 preserves the original Workshop white. |
 | Color / C | A separate dialog with a hex field, live swatch, and eight presets. Apply selects Custom. Cancel or Escape changes nothing. |
@@ -50,8 +50,13 @@ Musical effects open a dedicated live pane with colored band shares and Hz
 ranges, a strip preview, and a short explanation of what controls the output.
 The preview samples the Pi’s smoothed RGB commands after master brightness; it
 is not a measurement of the physical LEDs. Swatches are approximate. Band
-telemetry arrives over SSH at up to 20 Hz; the RGB preview updates at 5 Hz; narrow windows use horizontal
+telemetry is displayed over SSH at up to 20 Hz from the native 60 Hz analysis feed; the RGB preview updates at 5 Hz; narrow windows use horizontal
 meters. Missing/stale data clears the visualization.
+
+The music pane also shows **FFT → Pi → lights Hz**, measured from actual events
+over the last 10 seconds, plus render fps and the 100 ms playback buffer. Startup
+uses the elapsed window. The buffer smooths network bursts; it adds delay and
+does not remove the existing color blending. Outages show missing rates.
 
 The custom scene uses the existing slow waves and gentle sound response. It holds
 the hue you picked; brightness still varies across the span. White (the `workshop` scene in the CLI) is the constant utility-light option in Standby.
@@ -74,7 +79,8 @@ hover/focus highlighting, and a warm/cool track make controls easier to read. CL
 
 - **Standby / Sound:** Sound dims during silence and never switches to Standby
   on a timer. Standby keeps the ambient palette moving and ignores audio.
-- **Signal:** RMS level in dBFS and a 20-second scrolling
+- **Signal:** RMS from fresh laptop analysis, falling back to Pi Bluetooth capture
+  when the laptop feed expires. The level is shown in dBFS with a 20-second scrolling
   history sampled five times per second. The graph places the rolling arithmetic mean of RMS at half-height; twice
   that mean reaches the top. Startup uses the samples collected so far. Fast transients between status updates may be missed.
 - **Bluetooth audio:** source/route, PCM availability, RMS and the sound-history graph.

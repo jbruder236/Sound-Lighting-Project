@@ -8,7 +8,23 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'RpiLightStripCodes'))
 from spectrum import EDGES
 
-RATE, WINDOW, INTERVAL = 48000, 2048, .05
+RATE, WINDOW, HOP = 48000, 2048, 800
+INTERVAL = HOP / RATE
+
+
+class PCMWindows:
+    """A new 2,048-sample FFT window for every 800 new mono PCM samples."""
+    def __init__(self):
+        self.buffer = bytearray()
+        self.frame = 0
+
+    def feed(self, data):
+        self.buffer.extend(data)
+        while len(self.buffer) >= WINDOW * 2:
+            samples = np.frombuffer(bytes(self.buffer[:WINDOW * 2]), dtype='<i2').astype(float) / 32768
+            del self.buffer[:HOP * 2]
+            yield self.frame, samples
+            self.frame += 1
 
 
 class Analyzer:

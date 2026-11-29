@@ -74,7 +74,7 @@ def health_lines(data, now=None):
             if publisher.get('fft_at'):
                 lines.append(f"Laptop FFT: {publisher.get('fft_ms', 0):g} ms compute · analyzed {max(0, now-publisher['fft_at']):.1f}s ago")
             else:
-                lines.append('Laptop FFT: waiting for audio and receiver connection')
+                lines.append('Laptop FFT: waiting for fresh audio')
             transport = publisher.get('transport', 'unknown')
             if transport == 'receiving':
                 age = max(0, now - publisher.get('ack_at', now))

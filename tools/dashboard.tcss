@@ -52,7 +52,7 @@ BandChart { height: 7; }
 StripPreview { height: 1; }
 #effect-hint { margin-bottom: 0; }
 
-#punch-control, #white-control { height: auto; }
+#punch-control, #white-control, #sections-rate-control { height: auto; }
 
 #controls .row { margin-bottom: 0; }
 #controls Select { margin: 0; width: 1fr; }

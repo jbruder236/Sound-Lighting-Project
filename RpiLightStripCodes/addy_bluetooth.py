@@ -19,6 +19,8 @@ from spectrum import SpectrumReader, HUES
 from colors import white_rgb
 from punch import Punch, smooth_pixels
 from warble import Warble
+from sections import Sections
+from stream_metrics import Rate
 
 TARGET = 'lighting_audio'
 RATE, CHUNK = 48000, 1024
@@ -98,6 +100,19 @@ def output_preview(pixels, brightness):
         return []
     return ['#' + ''.join(f'{round(round(c) * round(brightness) / 255):02x}' for c in pixels[i])
             for i in np.linspace(0, len(pixels) - 1, min(24, len(pixels)), dtype=int)]
+
+
+def reaction_rms(bluetooth_rms, features):
+    """Prefer fresh laptop analysis, before speaker volume, including silence."""
+    return features['rms'] if features is not None else bluetooth_rms
+
+
+def absolute_sound_pixels(pixels, gain):
+    """Keep musical hues at the master light level, with only silence dimming."""
+    pixels = np.asarray(pixels, dtype=float)
+    peaks = pixels.max(axis=1, keepdims=True)
+    colors = np.divide(pixels, peaks, out=np.zeros_like(pixels), where=peaks > 0)
+    return colors * (255 * gain)
 
 
 class AudioReader:
@@ -275,11 +290,15 @@ def main():
         state = LightState(start, initial.threshold)
         punch = Punch(start)
         warble = Warble()
+        sections = Sections(start, args.count, initial.sections_hz)
         config = initial
         next_settings = next_status = start
         last_render = start
+        next_render = start
+        render_rate = Rate(start)
         brightness = float(initial.brightness)
         previous_pixels = None
+        display_pixels = None
         last_status_error = None
         print(f'Mode: {initial.behavior}. Standby and Sound are selected explicitly.', flush=True)
         while not stopping:
@@ -288,27 +307,32 @@ def main():
                 break
             dt = min(0.25, max(0.001, now - last_render))
             last_render = now
+            render_rate.tick(now)
             if now >= next_settings:
                 config = watcher.reload()
                 state.threshold = config.threshold
                 next_settings = now + .1
-            rms = reader.poll(now)
+            bluetooth_rms = reader.poll(now)
+            features = spectrum_reader.poll(now)
+            rms = reaction_rms(bluetooth_rms, features)
             max_rms = max(max_rms, rms)
             previous_mode = state.mode
             fast = config.behavior == 'sound'
             state.update(now, rms, behavior=config.behavior, fast=fast)
             if state.mode != previous_mode:
                 print(f'Mode: {state.mode} (RMS={rms:.4f}).', flush=True)
-            features = spectrum_reader.poll(now)
             punch.update(now, features, config.threshold,
                          config.punch if config.frequency_style == 'punch' else 45)
             warble.update(dt, punch.level, punch.bands)
+            sections.update(now, features, config.threshold, config.sections_hz)
+            section_mode = fast and config.frequency_style == 'sections'
             spectral_active = bool(config.color_source == 'spectrum' and state.mode == 'sound'
                                    and features and features['rms'] >= config.threshold
-                                   and max(features['bands']) > 0)
+                                   and max(features['bands']) > 0 and not section_mode)
             render_scene = 'spectrum' if spectral_active else config.scene
             if strip is not None:
-                pixels = (punch.frame(pixel_count, features, state.gain)
+                pixels = (sections.frame(pixel_count, args.count, state.gain) if section_mode else
+                          punch.frame(pixel_count, features, state.gain)
                           if fast and features and state.mode != 'idle' else
                           frame(pixel_count, now - start, state, render_scene,
                                 config.color, config.white, features))
@@ -317,9 +341,13 @@ def main():
                 desired = np.array(pixels, dtype=float)
                 previous_pixels = smooth_pixels(previous_pixels, desired, dt,
                     fast=bool(fast and features and state.mode != 'idle'), quiet=state.mode == 'quiet')
+                # Normalize after RGB smoothing so color transitions and music
+                # volume cannot multiply down the user's brightness setting.
+                display_pixels = (absolute_sound_pixels(previous_pixels, state.gain)
+                                  if fast else previous_pixels)
                 brightness += (config.brightness - brightness) * (1 - math.exp(-dt / 0.65))
                 strip.setBrightness(round(brightness))
-                for i, rgb in enumerate(previous_pixels):
+                for i, rgb in enumerate(display_pixels):
                     strip.setPixelColor(i, Color(*(round(c) for c in rgb)))
                 strip.show()
             if args.status_file and now >= next_status:
@@ -330,15 +358,25 @@ def main():
                         'pid': os.getpid(), 'target': args.target,
                         'output_gpios': [18, 13] if args.outputs == 'dual-pwm' else [21],
                         'pixel_count': pixel_count,
+                        'blocks_per_strip': args.count,
+                        'strip_count': 2 if args.outputs == 'dual-pwm' else 1,
                         'uptime_seconds': round(now - start, 1), 'scene': config.scene,
                         'brightness_percent': round(config.brightness / 255 * 100),
                         'mode': state.mode, 'behavior': config.behavior, 'color': config.color,
                         'white': config.white, 'color_source': config.color_source,
                         'frequency_style': config.frequency_style,
                         'punch': config.punch,
+                        'color_delta': config.color_delta,
+                        'sections_hz': config.sections_hz,
+                        'render_hz': render_rate.hz(now),
+                        'render_fft_hz': spectrum_reader.applied.hz(now),
                         'spectrum_active': spectral_active,
-                        'strip_preview': output_preview(previous_pixels, brightness),
+                        'effect_active': bool(state.mode == 'sound' and features and
+                                              max(features['bands']) > 0) if section_mode else spectral_active,
+                        'strip_preview': output_preview(display_pixels, brightness),
                         'output_gain_percent': round(state.gain * 100),
+                        'reaction_source': 'spectrum' if features is not None else 'bluetooth',
+                        'bluetooth_rms': round(bluetooth_rms, 5),
                         'rms': round(rms, 5),
                         'settings_error': watcher.error,
                     })
@@ -348,7 +386,12 @@ def main():
                         print(f'Status write failed: {error}', flush=True)
                         last_status_error = str(error)
                 next_status = now + .2
-            time.sleep(max(0, 1 / (60 if fast else 30) - (time.monotonic() - now)))
+            period = 1 / (60 if fast else 30)
+            next_render += period
+            finished = time.monotonic()
+            if next_render < finished:
+                next_render += (math.floor((finished - next_render) / period) + 1) * period
+            time.sleep(max(0, next_render - time.monotonic()))
         print(f'Audio blocks={reader.blocks}, max RMS={max_rms:.3f}, peak={reader.peak:.3f}', flush=True)
     finally:
         try:

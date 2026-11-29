@@ -25,6 +25,7 @@ from spectrum_pane import SpectrumPane
 from connection_health import health_lines, link_summary, music_fault
 from sound_history import SoundHistory
 from timing_stats import TimingStats
+from sections import MIN_HZ, MAX_HZ
 
 
 class ColorPicker(ModalScreen[str | None]):
@@ -157,12 +158,19 @@ class Dashboard(App):
                             with Horizontal(classes='row'):
                                 yield Button('Flow', compact=True, id='frequency-flow')
                                 yield Button('Warble', compact=True, id='frequency-warble')
+                            with Horizontal(classes='row'):
                                 yield Button('Punch', compact=True, id='frequency-punch')
+                                yield Button('Sections', compact=True, id='frequency-sections')
                             yield Static('', id='effect-hint', classes='muted')
                             with Vertical(id='punch-control'):
                                 yield Label('Punch · gentle ↔ vivid')
                                 yield Slider(self.initial.punch, id='punch-slider',
                                              tooltip='Live intensity · fast attack at every setting')
+                            with Vertical(id='sections-rate-control'):
+                                yield Label(f'Sample rate · {MIN_HZ}–{MAX_HZ} Hz')
+                                yield Slider(self.initial.sections_hz, id='sections-rate-slider',
+                                             minimum=MIN_HZ, maximum=MAX_HZ, unit=' Hz',
+                                             tooltip='Samples the smoothly changing color · higher rates move it faster along the strip')
                         with Vertical(id='palette-controls'):
                             yield Label('Palette', id='palette-label')
                             with Horizontal(classes='row', id='palette-entry'):
@@ -171,7 +179,7 @@ class Dashboard(App):
                                 yield Button('Color…', compact=True, id='pick-color')
                         yield Label('Brightness', id='brightness-label')
                         yield Slider(round(self.initial.brightness / 255 * 100), id='brightness-slider',
-                                     tooltip='Live drag · Shift-drag fine · arrows ±1 · wheel ±2 · PgUp/PgDn ±10 · Esc cancels drag')
+                                     tooltip='Absolute light level, independent of speaker volume · silence dims · Shift-drag fine · arrows ±1 · wheel ±2 · PgUp/PgDn ±10 · Esc cancels drag')
                         with Vertical(id='white-control'):
                             yield Label('White · warm ↔ cool')
                             yield Slider(self.initial.white, id='white-slider', gradient=('#ff7828', '#bedcff'),
@@ -198,7 +206,7 @@ class Dashboard(App):
         yield Footer()
 
     def on_mount(self):
-        for name, tip in dict(flow='Flow · responsive musical colors, balanced at 45%', warble='Warble · Flow with gentle ripples from the center of each strip', punch='Punch · musical colors with adjustable intensity').items():
+        for name, tip in dict(flow='Flow · responsive musical colors, balanced at 45%', warble='Warble · Flow with gentle ripples from the center of each strip', punch='Punch · musical colors with adjustable intensity', sections='Sections · smooth musical color contours traveling along each strip').items():
             self.query_one('#frequency-' + name).tooltip = tip
         self.query_one('#wave').tooltip = '20-second rolling RMS average at half-height · twice average at the top · numeric RMS unchanged'
         self.query_one('#timing-stats').tooltip = ('Now / moving average over the last 10 seconds of observed samples. '
@@ -251,7 +259,7 @@ class Dashboard(App):
         for widget in self.query('#controls Button, #controls Input, #controls Select, #controls Slider, #spectrum-pane Button, #spectrum-pane Slider'):
             widget.disabled = not self.backend.controls_available
         if not self.slider_pending and not self.slider_saving:
-            for name, value in [('brightness', round(config.brightness / 255 * 100)), ('white', config.white), ('punch', config.punch)]:
+            for name, value in [('brightness', round(config.brightness / 255 * 100)), ('white', config.white), ('punch', config.punch), ('sections-rate', config.sections_hz)]:
                 slider = self.query_one('#' + name + '-slider', Slider)
                 if not slider.dragging and not slider.has_focus:
                     slider.value = value
@@ -266,13 +274,14 @@ class Dashboard(App):
             self.query_one('#mode-' + value, Button).variant = 'primary' if config.behavior == value else 'default'
         self.query_one('#effect-controls').display = sound
         self.query_one('#palette-controls').display = not sound
-        for value in ('flow', 'warble', 'punch'):
+        for value in ('flow', 'warble', 'punch', 'sections'):
             self.query_one('#frequency-' + value, Button).variant = 'primary' if config.frequency_style == value else 'default'
-        self.query_one('#effect-hint', Static).update(dict(flow='Smooth color', warble='Center-out ripples', punch='Adjustable contrast')[config.frequency_style])
+        self.query_one('#effect-hint', Static).update(dict(flow='Smooth color', warble='Center-out ripples', punch='Adjustable contrast', sections=f'Blended colors · {config.sections_hz} samples/s')[config.frequency_style])
         for name in ('spectrum-pane', 'stats-panel', 'monitor'):
             self.query_one('#' + name).display = sound
         self.query_one('#telemetry-column').display = sound
         self.query_one('#punch-control').display = sound and config.frequency_style == 'punch'
+        self.query_one('#sections-rate-control').display = sound and config.frequency_style == 'sections'
         self.query_one('#white-control').display = not sound and config.scene == 'workshop'
         self.refresh_bindings()
 
@@ -320,6 +329,8 @@ class Dashboard(App):
             self.slider_pending.update(white=event.value, scene='workshop', color_source='palette')
         elif event.slider.id == 'punch-slider':
             self.slider_pending['punch'] = event.value
+        elif event.slider.id == 'sections-rate-slider':
+            self.slider_pending['sections_hz'] = event.value
         if event.final and not self.slider_saving:
             if self.slider_timer:
                 self.slider_timer.stop()
@@ -431,7 +442,7 @@ class Dashboard(App):
         self.query_one('#health', Static).update(Text(
             '● ' + fault if fault else
             '● OFFLINE · awaiting telemetry' if stale else
-            f"● LIVE   {d.get('frequency_style', 'flow').upper() if d.get('spectrum_active') else d.get('scene', '?').upper()}  · {d.get('brightness_percent', '?')}%",
+            f"● LIVE   {d.get('frequency_style', 'flow').upper() if d.get('effect_active', d.get('spectrum_active')) else d.get('scene', '?').upper()}  · {d.get('brightness_percent', '?')}%",
             style=(self.current_theme.warning or '#ffbf69') if stale or fault else
                   (self.current_theme.success or '#6ee7c4')))
         rms = 0 if stale else d.get('rms', 0)

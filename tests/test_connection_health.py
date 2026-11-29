@@ -18,6 +18,13 @@ from spectrum import SpectrumReader
 
 
 class HealthTests(unittest.TestCase):
+    def test_sections_can_use_laptop_signal_without_bluetooth_audio(self):
+        data = dict(frequency_style='sections', behavior='sound',
+                    reaction_source='spectrum', spectrum='receiving', audio='waiting')
+        self.assertIsNone(music_fault(data))
+        data.update(reaction_source='bluetooth', spectrum='waiting')
+        self.assertIn('FFT feed missing', music_fault(data))
+
     def test_receiver_distinguishes_missing_invalid_expired_capture_and_silence(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'spectrum.json'

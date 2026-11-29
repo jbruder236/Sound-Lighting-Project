@@ -3,11 +3,14 @@
 `feature/spectral-color` builds on `TUI`. Select **Flow**, **Warble**, or **Punch** in the dashboard’s **Effect** row,
 with **Sound** enabled, to let musical frequency balance shape the strip’s color.
 Choose **Flow** for smooth musical color, **Warble** for gentle ripples, or **Punch** for adjustable contrast.
-The master brightness slider caps every effect.
+In Sound mode, the brightness slider sets the absolute RGB output level during
+playback. Music changes colors and motion without reducing that level at lower
+speaker volume. Silence still fades to a low glow; zero brightness stays off.
+Standby retains its ambient shading.
 
 ## Is it viable?
 
-Yes. On this XPS, a 2,048-sample Hann-windowed FFT benchmark measured **0.08 ms
+Yes. An earlier 2,048-sample Hann-windowed FFT benchmark on this XPS measured **0.08 ms
 median, 0.15 ms p95** over 2,000 windows. At 20 updates per second, FFT work alone
 uses roughly 0.2% of one core. Capture, Python scheduling, and SSH cost extra.
 The same benchmark on this Pi 4 measured **0.54 ms median, 0.60 ms p95**
@@ -15,14 +18,21 @@ The same benchmark on this Pi 4 measured **0.54 ms median, 0.60 ms p95**
 offloading leaves the renderer simpler, but the FFT itself was not a major
 latency risk. These are short synthetic compute benchmarks, not endurance tests.
 
-The laptop uses `parec` (from `libpulse` on Omarchy) to capture the explicit
-`garage_dual.monitor` through PipeWire’s PulseAudio compatibility server at
+The laptop uses `parec` (from `libpulse` on Omarchy) to capture the
+selected garage monitor through PipeWire’s PulseAudio compatibility server at
 **48 kHz / 16-bit mono**. Direct `pw-record` capture could not attach to this
 virtual combine sink during the live check.
 A window covers **42.67 ms**, with **23.44 Hz bin spacing**, and updates arrive at
-most every **50 ms**. The [NumPy real FFT](https://numpy.org/doc/stable/reference/generated/numpy.fft.rfft.html)
+a native **60 Hz**, using a new window every **800 new samples** (16.67 ms).
+The 2,048-sample windows overlap; repeated analysis of unchanged audio is not
+used to inflate the update count. Capture requests 5 ms latency and reads
+256-sample chunks. Analysis continues independently of network acknowledgements. The [NumPy real FFT](https://numpy.org/doc/stable/reference/generated/numpy.fft.rfft.html)
 provides the spectrum; a Hann window reduces leakage between neighboring bins.
-These windows are separate from the Pi’s existing 21.33 ms loudness analysis.
+Fresh laptop RMS also drives sound/quiet detection and Sections. This capture
+is taken before the output device's volume, so speaker volume does not dim the
+lights. The Pi's 21.33 ms Bluetooth loudness analysis remains a fallback when
+fresh laptop features are unavailable. A fresh silent laptop packet remains
+authoritative; old Bluetooth audio cannot override it.
 
 Six broad bands represent tonal balance rather than identifying notes or instruments.
 Flow, Warble, and Punch use the same color mapping:
@@ -47,37 +57,39 @@ on every beat, and quiet input releases its depth. **Punch** uses the adjustable
 operating modes. **Punch** maps bass → red, body → gold, mids → green, lead → cyan,
 air → blue, and shine → magenta. Strong bands claim colored regions across the
 span. Broader overlapping regions and gentler band emphasis reduce abrupt color
-takeovers. Reduced hue variation and a softer brightness curve calm the movement
+takeovers. Reduced hue variation and smooth color transitions calm the movement
 without slowing the attack; there is no timed strobe.
 
 At the default **50% Punch**, laptop RMS controls a fast adaptive envelope
-(25 ms attack, 160 ms release), with
-stronger contrast from roughly 2.5% to 100% of the master cap. Per-pixel smoothing
+(25 ms attack, 160 ms release) used by the color animation. Per-pixel smoothing
 uses 35 ms on rising channels and 90 ms on falling channels, in all three effects.
+After smoothing, each nonblack pixel is normalized to full RGB value, then
+silence dimming and the user's master brightness are applied. This prevents
+audio amplitude or RGB crossfades from reducing the selected playback level.
 These are filter time constants, **not measured end-to-end latency**. Punch renders
-at up to 60 fps; the existing FFT feed remains up to 20 Hz with 42.67 ms windows.
-No extra FFT runs on the Pi. Timing still includes capture, SSH, and Bluetooth.
+at a target 60 fps; the FFT feed supplies 60 new analyses/s with 42.67 ms windows.
+No extra FFT runs on the Pi. Timing includes capture, SSH, and the 100 ms playback buffer.
 
 **Punch amount** ranges from **0 (gentle)** through **50 (balanced)** to **100 (most vivid)**. It changes band emphasis, region
-width, hue variation, brightness contrast, and release (200–120 ms). Low amounts now also smooth the frequency bands and
+width, hue variation, and release (200–120 ms). Low amounts also smooth the frequency bands and
 limit color speed separately from brightness: near 0, colors move at about 36°
 of hue per second with a 700 ms band filter; near 100, color response is much
 faster. Near-neutral mixtures keep their previous hue instead of amplifying tiny
-spectrum changes into saturated color jumps. Low amounts compress brightness
-swings and keep the spatial glow more even. Silent input still dims normally.
+spectrum changes into saturated color jumps. The final absolute brightness
+stage removes the envelope's amplitude shading. Silent input still dims normally.
 The 25 ms
 brightness attack and 35/90 ms pixel filters stay constant. Zero is gentle reactive lighting,
-not off; master brightness remains the output cap. Amount changes glide over a
+not off; master brightness sets the output level. Amount changes glide over a
 120 ms time constant. The saved integer `punch` defaults to 50 in older configs.
 
 Sliders send coalesced live updates during dragging and persist the final value.
 The Pi checks settings every 100 ms; SSH and existing brightness fades still add
 delay. Adjusting Punch preserves Flow/Punch selection, operating mode, and brightness.
 
-Quiet feature frames remain dark instead of briefly flashing the standby palette.
-Missing/expired features fade back to the selected palette; Pi audio still controls
-mute dimming. Switching styles preserves mode, palette, and
-brightness. `frequency_style` persists as `flow`, `warble`, or `punch`; older settings default
+Quiet feature frames stay dim instead of briefly flashing the standby palette.
+Missing/expired features fade back to the selected palette and Pi audio takes
+over sound/quiet detection. Switching styles preserves mode, palette, and
+brightness. `frequency_style` persists as `flow`, `warble`, `punch`, or `sections`; older settings default
 to Flow. Standby remains the selected ambient palette with every effect.
 
 ## Two modes, one visible control row
@@ -86,11 +98,11 @@ to Flow. Standby remains the selected ambient palette with every effect.
 - **Sound:** reacts to audio and stays in sound mode. Silence dims to the existing
   low glow; it does not automatically return to standby.
 
-**Sound effects: Flow / Warble / Punch.** Palette, custom color, and white tint
+**Sound effects: Flow / Warble / Punch / Sections.** Palette, custom color, and white tint
 controls appear only in Standby. Sound restores the last musical effect.
 Musical effects open the live pane with six colored band shares and Hz ranges,
-sampled Pi color commands, and the active effect or quiet state. Band features
-arrive at up to **20 Hz**; the RGB preview samples the 60 Hz renderer at **5 Hz**.
+sampled Pi color commands, and the active effect or quiet state. The LED engine receives **60 FFT frames/s**. Dashboard band telemetry updates
+at up to **20 Hz**; the RGB preview samples the 60 Hz renderer at **5 Hz**.
 It includes smoothing and master brightness; terminal color is approximate and
 does not measure the strip. Stale telemetry clears the preview.
 
@@ -103,27 +115,46 @@ choosing a custom color or moving the white slider explicitly selects Palette.
 ## The path
 
 ```text
-                     ┌─ AUX → speaker
-Laptop garage_dual ──┼─ Bluetooth → Pi loudness → brightness / quiet / standby
-                     └─ monitor → laptop FFT → six band weights over SSH
-                                                   ↓
-                                          Pi color blend → LEDs
+Selected garage output ─┬─ speaker (AUX, HomePod, or Bose)
+                        ├─ Bluetooth → Pi loudness fallback
+                        └─ monitor → laptop FFT + RMS over SSH
+                                             ↓
+                                  Pi colors / motion / quiet detection
+                                             ↓
+                                  absolute brightness slider → LEDs
 ```
 
 The FFT runs in a separate laptop user service, independent of the dashboard.
-Only small feature packets cross SSH, up to 20 per second. The Pi receiver writes
-a bounded JSON document to `/run/sound-lighting/spectrum.json` (RAM), and the LED
-process reads at most 20 times per second. No FFT, GPIO access, new listening
-port, or per-frame persistent-settings write occurs in the receiver.
+Small feature packets stream over one persistent SSH connection at **60 Hz**.
+Capture, FFT analysis, sending, and reading acknowledgements are independent.
+The sender keeps at most eight unsent frames and drops any queued frame older
+than 100 ms. Receiver-issued leases expire after 250 ms using only the Pi's
+monotonic clock; they permit multiple packets in flight and reject delayed TCP
+backlog. Sequence numbers reject duplicates and out-of-order frames. The
+transport uses protocol 2; deploy both endpoints together.
 
-Only one packet is in flight. Each needs a fresh receiver challenge, which expires
-after 0.5 seconds; buffered packets arriving after a stall are rejected. Received
-features expire after 0.75 seconds using the **Pi’s monotonic clock**, so laptop
-clock differences cannot make them appear fresh. Missing capture, SSH loss, or
-an absent laptop yields a smooth fallback to the selected palette. The publisher
-waits up to 900 ms for an acknowledgement and reuses the next challenge after a
-rejection, sampling current audio without reconnecting. Capture failures and SSH
-loss retry after five seconds; normal shutdown terminates and reaps both children.
+The Pi receiver keeps a **16-frame bounded timeline** in the atomic RAM file
+`/run/sound-lighting/spectrum.json`. It schedules real audio frames at 60 Hz with
+**100 ms of initial playback buffering**, absorbing ordinary Wi-Fi bursts. The
+LED process checks the file every render frame and consumes the newest frame
+due for playback. Atomic-file metadata avoids reparsing unchanged files. An
+absolute render deadline prevents sleep overhead from accumulating into a
+slower frame rate. Late frames are skipped; a long stall reanchors a short
+buffer instead of replaying a growing backlog. Clock drift can also trigger a
+reanchor. This is a best-effort Linux/Wi-Fi path, not a hard real-time guarantee.
+
+Received features expire after 750 ms. Missing capture sends explicit inactive
+frames; disconnects, stalled capture and expired data retain the existing
+silence/fallback behavior. Capture and SSH failures retry after five seconds.
+Shutdown terminates and reaps all subprocesses. No GPIO access, new listening
+port or per-frame persistent-settings write occurs in the receiver.
+
+The dashboard shows **FFT → Pi → lights Hz** from rolling 10-second event counts:
+actual analyses, Pi frame receipts, and distinct frames consumed by the engine.
+It separately shows render fps and the configured playback buffer. These rates
+are measured in their source processes; dashboard redraws cannot inflate them.
+Startup uses the elapsed measurement window. Current and averaged compute/RTT
+values remain available below the controls.
 
 The Pi’s local audio signal controls dimming in **Sound** mode; standby and missing features use
 the selected palette. White stays uniform and follows mode brightness like other palettes. Changing scenes
@@ -133,12 +164,12 @@ does not stop the optional laptop publisher; disable its service if unwanted.
 
 The dashboard reports FFT compute time, recent **SSH request/acknowledgement RTT**,
 and age since the Pi received the features. These are not sound-to-light latency.
-SSH RTT includes receiver processing. The laptop’s `parec --latency-msec=20` capture request
+SSH RTT includes receiver processing. The laptop’s `parec --latency-msec=5` capture request
 is not a measurement of the entire route either.
 
 Local features bypass Bluetooth buffering and may precede the Pi’s audio signal.
-The analysis window, 20 Hz cadence, network jitter, and deliberately slow visual
-smoothing all affect the result. We have not calibrated AUX/audio/light alignment.
+The analysis window, 100 ms playback buffer, network jitter, and deliberately
+slow visual smoothing all affect the result. We have not calibrated AUX/audio/light alignment.
 Offloading avoids adding FFT work to the LED loop, but cannot guarantee lower
 end-to-end latency. A future synchronized test could inform an optional color delay.
 
@@ -312,3 +343,72 @@ Auto mode, its CLI command/shortcut, quiet timeout setting, and timed transition
 have been removed. Reading an older saved configuration maps Auto to Sound and
 discards the timeout; the next save writes only current fields. There is no Auto
 mode in the running engine.
+
+## Sections: sampled color contours
+
+Choose **Sound → Sections**, or run `sudo lights effect sections` while in Sound.
+Each tick samples a smoothly changing musical color and inserts it at the input
+end. Previous samples advance by one native controllable block. The current reels
+have **100 blocks each, six physical LEDs per block**. Both strips repeat the
+same sequence; the old ten software sections no longer limit the resolution.
+Frequency bands share the target color, weighted by their strength, so a small
+change in the strongest band does not take over the whole color. The hue eases
+toward that target with a 550 ms time constant. A song-relative color adjustment
+then expands narrow palettes around their own recent average. Its center and
+spread follow the **smoothed color contour**, using an exponentially weighted
+**30-second time constant**; raw FFT jitter does not inflate the learned range.
+This is a continuously adapting reference, not track recognition or a fixed
+30-second delay. It starts learning immediately and eases in over a few seconds.
+
+Small color differences can expand by up to **3×**, with less expansion for
+already varied songs. The extra shift tapers off for large palette changes and
+is bounded to about 35°. A steady color stays steady; silence, missing features,
+and near-neutral mixtures do not train the reference. Songs retain their own
+color center instead of all being mapped onto the same rainbow. Both the base
+contour and adjusted output keep the maximum speed of **72°/second**.
+Near-neutral mixtures hold the previous hue. Adjacent samples blend along the
+short path around the color wheel as they move, and the final RGB smoothing
+remains enabled. Saturation and absolute brightness are retained through the
+transitions. The smoothing time stays the same at every sample-rate setting.
+
+**Sample rate** ranges from **5–60 Hz**, default **10 Hz**. A sample advances one
+block every 200–16.7 ms, with motion blended between ticks; at 10 Hz, it reaches
+the last block in 9.9 seconds. Rate changes retain the existing color history
+and position between blocks. Silence or missing FFT data holds the last color,
+while the shared silence fade dims the strip. Missed render ticks resample the
+filtered color trajectory rather than adding black gaps. Startup fills the
+strip with its first musical color. The FFT band display remains visible.
+
+The audio-analysis feed now supplies **60 new FFTs/s**, independently of the
+Sections sampling rate. At 60 Hz, each color sample can use newly analyzed audio
+while retaining the time-based color easing. At lower settings, the same color
+contour moves more slowly. Network jitter and missed render deadlines can still
+cause held or skipped frames; the live measured rates expose that directly.
+
+Before this upgrade, a 10-second live check measured about 0.20 ms per FFT,
+19.7 delivered packets/s at the configured 20 Hz limit, and only 34.5 packets/s
+with uncapped send-and-wait acknowledgements. A separate pipelined SSH test
+received all 600 packets sent over about 10 seconds, with an 83 ms maximum
+arrival gap. That measurement motivated the bounded 100 ms playback buffer.
+After deployment, a 20-second check measured **60.005 analyses/s**, **59.99
+render frames/s**, and **59.99 distinct FFT frames/s consumed by the lights**, with
+no dropped sender frames, lease rejections, reconnects or buffer reanchors.
+An inaudible live frequency sweep then produced 402 distinct preview colors,
+with 59.89 rendered/consumed frames/s and constant peak output at the selected
+75% brightness. The analyzer's original monitor was restored afterward.
+These are observations from 2026-11-28, not latency guarantees.
+
+For the song-relative adjustment, a replay of 35 seconds of live musical FFT
+features widened the middle 80% of the Sections hue range from **41.5° to 60.1°**
+(about **45% wider**). Synthetic narrow palettes expand more, while a steady
+tone remains steady and broad palettes receive little or no expansion. This
+describes commanded colors, not a measurement of the physical strip's light.
+On the Pi, the median Sections update took 0.038 ms versus 0.031 ms previously.
+The first live check encountered late transport packets and consumed about
+48 fresh FFT frames/s while rendering at 60 fps. After transport recovery, a
+20-second check measured **59.96 rendered and distinct consumed frames/s**.
+The color adjustment adds no buffering or transport changes.
+
+The rate persists as `sections_hz`. CLI: `sudo lights sections-rate 10`.
+Old `color_delta` values are accepted for settings compatibility but do not
+affect this effect; the Sample rate slider replaces that control.

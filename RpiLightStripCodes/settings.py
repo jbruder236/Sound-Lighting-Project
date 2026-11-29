@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import tempfile
+from sections import MIN_HZ, MAX_HZ, DEFAULT_HZ
 
 VERSION = '1.2.0-dev'
 CONFIG_PATH = '/etc/sound-lighting.json'
@@ -23,6 +24,8 @@ class Settings:
     color_source: str = 'palette'
     frequency_style: str = 'flow'
     punch: int = 50
+    color_delta: int = 50
+    sections_hz: int = DEFAULT_HZ
 
     @classmethod
     def parse(cls, values):
@@ -38,10 +41,14 @@ class Settings:
             merged.update(scene='rainbow', color_source='spectrum')
         if merged['color_source'] not in ('palette', 'spectrum'):
             raise ValueError('color_source must be palette or spectrum')
-        if merged['frequency_style'] not in ('flow', 'warble', 'punch'):
-            raise ValueError('frequency_style must be flow, warble, or punch')
+        if merged['frequency_style'] not in ('flow', 'warble', 'punch', 'sections'):
+            raise ValueError('frequency_style must be flow, warble, punch, or sections')
         if type(merged['punch']) is not int or not 0 <= merged['punch'] <= 100:
             raise ValueError('punch must be an integer from 0 to 100')
+        if type(merged['color_delta']) is not int or not 0 <= merged['color_delta'] <= 100:
+            raise ValueError('color_delta must be an integer from 0 to 100')
+        if type(merged['sections_hz']) is not int or not MIN_HZ <= merged['sections_hz'] <= MAX_HZ:
+            raise ValueError(f'sections_hz must be an integer from {MIN_HZ} to {MAX_HZ}')
         color = merged['color']
         if (not isinstance(color, str) or len(color) != 7 or color[0] != '#'
                 or any(c not in '0123456789abcdefABCDEF' for c in color[1:])):

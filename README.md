@@ -15,7 +15,11 @@ Laptop audio ────────────┤
 ```
 
 [Frequency-driven color](docs/spectrum.md) gives bass, mids, and highs their own
-colors. Choose **Sound → Warble**, **Flow**, or **Punch**. Sound stays dim during
+colors. Choose **Sound → Warble**, **Flow**, **Punch**, or **Sections**. Sections samples a smoothly changing musical color at **5–60 Hz** and blends its
+movement along each strip's 100 controllable blocks. Its Sample rate slider
+defaults to 10 Hz. A roughly 30-second color reference gently expands narrow
+song palettes while preserving their dominant color. The laptop computes 60 fresh FFTs/s; a short Pi playback
+buffer absorbs Wi-Fi bursts, and the dashboard measures rates through to the lights. Sound stays dim during
 silence; **Standby** uses your selected palette. Palette/color controls appear
 only in Standby. A compact timing panel shows current and 10-second average FFT
 compute time, FFT SSH round-trip time, and Pi FFT data age.
@@ -34,6 +38,14 @@ python3 tools/install_omarchy.py --host rpi4
 ```
 
 Closing the dashboard leaves the lights running. [Dashboard guide →](docs/dashboard.md)
+
+For the Bluetooth speaker, select **Garage-Bose-and-Pi** in the laptop's audio
+outputs. This sends the same audio to the Bose Flex SE SoundLink and the Pi;
+the lighting analyzer follows this selection automatically. Its persistent
+PipeWire configuration is `install/61-garage-bose.conf`, installed in
+`~/.config/pipewire/pipewire.conf.d/`. AUX/Pi and HomePod/Pi remain separate
+output choices. Both Bluetooth devices must be connected for both branches
+to receive audio; returning devices attach automatically.
 
 ![Frequency controls on Omarchy](docs/images/spectrum.png)
 
