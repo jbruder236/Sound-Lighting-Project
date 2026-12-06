@@ -40,7 +40,7 @@ async def serve(backend=None):
             await asyncio.sleep(.05 if musical else .2)
 
     async def commands():
-        reader = asyncio.StreamReader(limit=8192)
+        reader = asyncio.StreamReader(limit=262144)
         protocol = asyncio.StreamReaderProtocol(reader)
         transport, _ = await asyncio.get_running_loop().connect_read_pipe(lambda: protocol, sys.stdin)
         try:

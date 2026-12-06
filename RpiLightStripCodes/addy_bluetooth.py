@@ -17,6 +17,7 @@ from settings import VERSION, SCENES, Settings, SettingsWatcher, atomic_json, re
 
 from spectrum import SpectrumReader, HUES
 from colors import white_rgb
+from sequences import DEFAULT_COMBOS, sequence_pixels
 from punch import Punch, smooth_pixels
 from warble import Warble
 from sections import Sections
@@ -56,8 +57,12 @@ class LightState:
         self.mix += (target - self.mix) * (1 - math.exp(-dt / 1.2))
 
 
-def frame(count, elapsed, state, scene='rainbow', color='#ff9646', white=50, spectrum=None):
+def frame(count, elapsed, state, scene='rainbow', color='#ff9646', white=50, spectrum=None,
+          combo=DEFAULT_COMBOS[0], blocks_per_strip=None):
     """Keep the approved saturated palette; crossfade only motion and glow."""
+    if scene == 'sequence':
+        blocks = blocks_per_strip or count
+        return sequence_pixels(combo, blocks, math.ceil(count / blocks), state.gain)[:count]
     if scene == 'workshop':
         level = (1 - .28 * (1 - state.envelope) * state.mix) * state.gain
         return [tuple(round(c * level) for c in white_rgb(white))] * count
@@ -95,11 +100,11 @@ def frame(count, elapsed, state, scene='rainbow', color='#ff9646', white=50, spe
 
 
 def output_preview(pixels, brightness):
-    """Sample actual smoothed commands after master brightness, not LED measurements."""
+    """Every smoothed RGB command after master brightness, not LED measurements."""
     if pixels is None or len(pixels) == 0:
         return []
     return ['#' + ''.join(f'{round(round(c) * round(brightness) / 255):02x}' for c in pixels[i])
-            for i in np.linspace(0, len(pixels) - 1, min(24, len(pixels)), dtype=int)]
+            for i in range(len(pixels))]
 
 
 def reaction_rms(bluetooth_rms, features):
@@ -335,7 +340,8 @@ def main():
                           punch.frame(pixel_count, features, state.gain)
                           if fast and features and state.mode != 'idle' else
                           frame(pixel_count, now - start, state, render_scene,
-                                config.color, config.white, features))
+                                config.color, config.white, features,
+                                config.selected_combo, args.count))
                 if fast and features and state.mode != 'idle' and config.frequency_style == 'warble':
                     pixels = warble.frame(pixels, args.count)
                 desired = np.array(pixels, dtype=float)
@@ -368,6 +374,7 @@ def main():
                         'punch': config.punch,
                         'color_delta': config.color_delta,
                         'sections_hz': config.sections_hz,
+                        'combo': config.combo,
                         'render_hz': render_rate.hz(now),
                         'render_fft_hz': spectrum_reader.applied.hz(now),
                         'spectrum_active': spectral_active,

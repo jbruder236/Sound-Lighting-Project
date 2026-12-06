@@ -40,6 +40,7 @@ resizes, and moves between workspaces normally; it no longer forces a floating s
 | Mode / S / R | Standby shows palette/color controls; Sound shows musical effects and stays dim while quiet. |
 | Effect / F | Sound offers Flow (F), Warble, Punch, and Sections. Warble adds gentle center-out ripples. Sections expands narrow song palettes around a slowly adapting 30-second color reference, then blends their movement across all 100 controllable blocks per strip. Its Sample rate slider ranges from 5–60 Hz, default 10 Hz; higher values move the contour faster. Punch exposes its intensity slider beside the effect buttons. |
 | Palette | Shown only in Standby, with colored swatches. The choice is retained as the fallback during FFT outages. |
+| Palette → Combos | Choose a saved repeating sequence, or open New combo / Edit combo to set its colors, order, and LED blocks per color. |
 | Brightness | Absolute light level during Sound playback, independent of speaker volume. Music changes color and motion; silence still dims. Drag for live updates; Shift-drag is finer. Arrows change 1%, PgUp/PgDn 10%, Home/End reach the limits. Zero stays dark, including after reboot. |
 | Punch · gentle ↔ vivid | Shown beside Effect → Punch. 0 is gentle, 50 is the balanced tuning, 100 is most vivid; fast attack stays constant. |
 | White · warm ↔ cool | Choose Palette → White, then drag or use arrow keys to adjust its tint. 0 is warm, 100 cool; 50 preserves the original Workshop white. |
@@ -48,10 +49,46 @@ resizes, and moves between workspaces normally; it no longer forces a floating s
 
 Musical effects open a dedicated live pane with colored band shares and Hz
 ranges, a strip preview, and a short explanation of what controls the output.
-The preview samples the Pi’s smoothed RGB commands after master brightness; it
+The preview shows every one of the Pi’s smoothed RGB commands after master brightness; it
 is not a measurement of the physical LEDs. Swatches are approximate. Band
 telemetry is displayed over SSH at up to 20 Hz from the native 60 Hz analysis feed; the RGB preview updates at 5 Hz; narrow windows use horizontal
 meters. Missing/stale data clears the visualization.
+
+## Custom color combos
+
+In **Standby**, choose **Palette → Combos**, then select a saved combo. Three
+starters are included: Rose & ice, Sunset bands, and RGB blocks. **New combo…**
+creates another; **Edit combo…** changes the selected combo, including its name.
+The library is saved on the Pi with the other settings and survives reopening
+the dashboard and rebooting.
+
+![Combo editor with a full-resolution two-strip design preview](images/combos.png)
+
+Set **Number of colors** (1–32), or use + / −. Each row has a hex color, a color
+picker button, and its **LED blocks** count (1–2000). Use ↑ / ↓ to reorder, or ×
+to remove a color. Each block is one addressable group on the real WS2811 strip,
+which may contain several physical LED packages wired to the same controller.
+
+For example, red × 3, blue × 2, and black × 1 repeats as three red blocks, two blue
+blocks, and one off block. The sequence starts at block 1 on **each** strip and
+repeats until its end; an incomplete final repeat is cut short. If a cycle is
+longer than the strip, the editor tells you that only its first blocks fit.
+The layout is steady in Standby, with the normal fade when applying a change.
+
+The **design preview** updates as you edit, before saving, at full color intensity.
+Each square represents exactly one block; an outlined square is off. Read left
+to right, then continue on the next row. Row labels show the starting block
+number. The two installed strips appear separately, with all 100 blocks each.
+Narrow windows wrap the rows without dropping or combining blocks. Strip size
+comes from the Pi; an unavailable size is explicitly labeled as an assumed
+100-block strip.
+
+**Apply combo** saves and selects the pattern in Standby; **Cancel / Escape**
+leaves the lights and saved combo unchanged. Up to 32 named combos are supported.
+Brightness and other preferences are preserved. The main dashboard’s **live
+output** preview is available in both Standby and Sound and includes brightness
+and the engine’s fading. It shows commands sent to the LEDs, not measured light.
+An older Pi engine must be updated and restarted to provide the full preview.
 
 The music pane also shows **FFT → Pi → lights Hz**, measured from actual events
 over the last 10 seconds, plus render fps and the 100 ms playback buffer. Startup
@@ -194,6 +231,8 @@ settings.pop('white', None)
 settings.pop('color_source', None)
 settings.pop('frequency_style', None)
 settings.pop('punch', None)
+settings.pop('combos', None)
+settings.pop('combo', None)
 if settings.get('behavior') == 'sound':
     settings['behavior'] = 'idle'
 if settings.get('scene') not in ('rainbow', 'aurora', 'workshop'):

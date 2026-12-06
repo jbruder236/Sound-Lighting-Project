@@ -103,7 +103,8 @@ class RemoteBackend:
             try:
                 self.process = await asyncio.create_subprocess_exec(
                     *self.command, stdin=asyncio.subprocess.PIPE,
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+                    limit=262144)
                 while True:
                     line = await asyncio.wait_for(self.process.stdout.readline(), timeout=6)
                     if not line:

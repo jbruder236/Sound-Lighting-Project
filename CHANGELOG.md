@@ -2,6 +2,12 @@
 
 ## 1.2.0-dev · explicit modes and compact timing
 
+- Add saved custom color combos in Standby: choose the number of colors, LED
+  blocks per color, color order, and names, with draft preview and Apply/Cancel.
+  Repeat patterns separately on each strip and preserve single-color Custom.
+- Show every addressable block in design and live output previews, wrapping
+  without sampling; include both strips and master brightness in live output.
+- Expand SSH message limits to fit the maximum combo library and strip output.
 - Remove Auto mode, its shortcut/CLI, timeout setting, and timed transitions.
   Older saved Auto settings migrate to Sound; saved brightness and effects stay intact.
 - Standby owns palette/color/white controls; Sound offers Flow, Warble, and Punch.

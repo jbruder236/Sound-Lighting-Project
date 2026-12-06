@@ -26,65 +26,10 @@ from connection_health import health_lines, link_summary, music_fault
 from sound_history import SoundHistory
 from timing_stats import TimingStats
 from sections import MIN_HZ, MAX_HZ
-
-
-class ColorPicker(ModalScreen[str | None]):
-    """A separate window: editing never touches the running lights."""
-    BINDINGS = [('escape', 'cancel', 'Cancel')]
-
-    def __init__(self, color):
-        super().__init__()
-        self.color = color
-
-    def compose(self) -> ComposeResult:
-        with Vertical(id='picker'):
-            yield Label('color', classes='eyebrow')
-            yield Static(id='swatch')
-            yield Label('Hex · #RRGGBB')
-            yield Input(self.color, id='hex', max_length=7)
-            with Horizontal(classes='row'):
-                for name, color in [('Amber', 'ff9646'), ('Rose', 'ff2870'), ('Ice', '00dcca'), ('Violet', '8040ff')]:
-                    yield Button(name, id='preset-' + color, compact=True)
-            with Horizontal(classes='row'):
-                for name, color in [('Gold', 'ffd040'), ('Mint', '46ffb0'), ('Coral', 'ff6046'), ('Blue', '3070ff')]:
-                    yield Button(name, id='preset-' + color, compact=True)
-            yield Static('', id='color-error')
-            with Horizontal(classes='row'):
-                yield Button('Cancel', compact=True, id='cancel')
-                yield Button('Apply', compact=True, id='save-color', variant='primary')
-
-    def on_mount(self):
-        self.preview(self.color)
-        self.query_one('#hex', Input).focus()
-
-    def preview(self, value):
-        try:
-            color = Settings.parse({'color': value}).color
-        except ValueError:
-            self.query_one('#color-error', Static).update('Enter six hex digits, e.g. #ff9646')
-            self.query_one('#save-color', Button).disabled = True
-            return
-        self.color = color
-        self.query_one('#swatch', Static).styles.background = color
-        self.query_one('#color-error', Static).update(f'{color.upper()} · Custom scene')
-        self.query_one('#save-color', Button).disabled = False
-
-    @on(Input.Changed, '#hex')
-    def changed(self, event):
-        self.preview(event.value)
-
-    def on_button_pressed(self, event):
-        event.stop()
-        name = event.button.id
-        if name.startswith('preset-'):
-            self.query_one('#hex', Input).value = '#' + name.removeprefix('preset-')
-        elif name == 'save-color':
-            self.dismiss(self.color)
-        elif name == 'cancel':
-            self.action_cancel()
-
-    def action_cancel(self):
-        self.dismiss(None)
+from color_picker import ColorPicker
+from sequence_editor import SequenceEditor
+from led_preview import LEDPreview, strip_layout
+from dataclasses import asdict
 
 
 class Dashboard(App):
@@ -177,6 +122,13 @@ class Dashboard(App):
                                 yield Select([(scene_label(s, self.initial), s) for s in SCENES if s != 'spectrum'],
                                              allow_blank=False, value=self.initial.scene, compact=True, id='scene')
                                 yield Button('Color…', compact=True, id='pick-color')
+                            with Vertical(id='combo-controls'):
+                                yield Label('Saved color combo')
+                                yield Select([(combo.name, combo.name) for combo in self.initial.combos],
+                                             allow_blank=False, value=self.initial.combo, compact=True, id='combo')
+                                with Horizontal(classes='row'):
+                                    yield Button('Edit combo…', compact=True, id='edit-combo')
+                                    yield Button('New combo…', compact=True, id='new-combo')
                         yield Label('Brightness', id='brightness-label')
                         yield Slider(round(self.initial.brightness / 255 * 100), id='brightness-slider',
                                      tooltip='Absolute light level, independent of speaker volume · silence dims · Shift-drag fine · arrows ±1 · wheel ±2 · PgUp/PgDn ±10 · Esc cancels drag')
@@ -185,6 +137,10 @@ class Dashboard(App):
                             yield Slider(self.initial.white, id='white-slider', gradient=('#ff7828', '#bedcff'),
                                          tooltip='Moving this selects steady White. RGB tint, not calibrated Kelvin.')
                         yield Static('', id='saved', markup=False)
+                    with Vertical(id='standby-preview', classes='panel'):
+                        yield Label('strip · live output', classes='eyebrow')
+                        yield Static('One square = one addressable LED block', classes='muted')
+                        yield LEDPreview(id='standby-leds')
                     with Vertical(id='stats-panel', classes='panel'):
                         yield Label('timing · milliseconds', classes='eyebrow')
                         yield Static('', id='timing-stats')
@@ -248,11 +204,14 @@ class Dashboard(App):
             self.timings = TimingStats()
             self.history.clear()
             self.history_at = 0
-        if previous is None or previous.color != config.color:
+        if previous is None or (previous.color, previous.combos, previous.combo) != (config.color, config.combos, config.combo):
             picker = self.query_one('#scene', Select)
             with picker.prevent(Select.Changed):
                 picker.set_options([(scene_label(s, config), s) for s in SCENES if s != 'spectrum'])
-        for name, value in [('scene', config.scene)]:
+            picker = self.query_one('#combo', Select)
+            with picker.prevent(Select.Changed):
+                picker.set_options([(combo.name, combo.name) for combo in config.combos])
+        for name, value in [('scene', config.scene), ('combo', config.combo)]:
             widget = self.query_one('#' + name, Select)
             with widget.prevent(Select.Changed):
                 widget.value = value
@@ -274,6 +233,8 @@ class Dashboard(App):
             self.query_one('#mode-' + value, Button).variant = 'primary' if config.behavior == value else 'default'
         self.query_one('#effect-controls').display = sound
         self.query_one('#palette-controls').display = not sound
+        self.query_one('#combo-controls').display = not sound and config.scene == 'sequence'
+        self.query_one('#standby-preview').display = not sound
         for value in ('flow', 'warble', 'punch', 'sections'):
             self.query_one('#frequency-' + value, Button).variant = 'primary' if config.frequency_style == value else 'default'
         self.query_one('#effect-hint', Static).update(dict(flow='Smooth color', warble='Center-out ripples', punch='Adjustable contrast', sections=f'Blended colors · {config.sections_hz} samples/s')[config.frequency_style])
@@ -307,7 +268,7 @@ class Dashboard(App):
         self.sync_controls()
         self.message('Saved')
 
-    @on(Select.Changed)
+    @on(Select.Changed, '#scene, #combo')
     def select_changed(self, event):
         if event.value is Select.NULL or event.value != event.select.value:
             return
@@ -317,7 +278,10 @@ class Dashboard(App):
         except (OSError, ValueError) as error:
             self.message(str(error))
             return
-        self.save(**{event.select.id: event.value})
+        changes = {event.select.id: event.value}
+        if event.select.id == 'combo':
+            changes.update(scene='sequence', color_source='palette')
+        self.save(**changes)
 
     @on(Slider.Changed)
     def slider_changed(self, event):
@@ -363,7 +327,8 @@ class Dashboard(App):
             self.sync_controls()
 
     def on_button_pressed(self, event):
-        actions = {'pick-color': self.action_color}
+        actions = {'pick-color': self.action_color, 'edit-combo': self.edit_combo,
+                   'new-combo': lambda: self.edit_combo(new=True)}
         name = event.button.id or ''
         if name.startswith('mode-'):
             self.save(behavior=name.removeprefix('mode-'))
@@ -373,19 +338,19 @@ class Dashboard(App):
             actions[name]()
 
     def action_idle(self):
-        if not isinstance(self.screen, ColorPicker):
+        if not isinstance(self.screen, ModalScreen):
             self.save(behavior='idle')
 
     def action_sound(self):
-        if not isinstance(self.screen, ColorPicker):
+        if not isinstance(self.screen, ModalScreen):
             self.save(behavior='sound')
 
     def action_frequency(self):
-        if not isinstance(self.screen, ColorPicker) and self.displayed and self.displayed.behavior == 'sound':
+        if not isinstance(self.screen, ModalScreen) and self.displayed and self.displayed.behavior == 'sound':
             self.save(color_source='spectrum', frequency_style='flow')
 
     def action_color(self):
-        if (not self.backend.controls_available or isinstance(self.screen, ColorPicker)
+        if (not self.backend.controls_available or isinstance(self.screen, ModalScreen)
                 or not self.displayed or self.displayed.behavior != 'idle'):
             return
         try:
@@ -399,6 +364,41 @@ class Dashboard(App):
         if color is not None:
             self.save(scene='custom', color=color, color_source='palette')
 
+    def edit_combo(self, new=False):
+        if not self.backend.controls_available or isinstance(self.screen, ModalScreen):
+            return
+        try:
+            config = self.backend.settings()
+        except (OSError, ValueError) as error:
+            self.message(str(error))
+            return
+        original = None if new else config.selected_combo
+        blocks, strips, known = strip_layout(self.backend.status())
+        def chosen(combo):
+            if combo is not None:
+                self.save_combo(original, combo)
+        self.push_screen(SequenceEditor(original, blocks, strips, known,
+                                        [combo.name for combo in config.combos]), chosen)
+
+    @work(group='controls')
+    async def save_combo(self, original, combo):
+        try:
+            config = self.backend.settings()
+            combos = list(config.combos)
+            if original is not None:
+                if original not in combos:
+                    raise ValueError('This combo changed while editing. Reopen it to edit the latest version.')
+                combos[combos.index(original)] = combo
+            else:
+                combos.append(combo)
+            await self.backend.apply(combos=[asdict(item) for item in combos], combo=combo.name,
+                                     scene='sequence', color_source='palette', behavior='idle')
+        except (OSError, ValueError) as error:
+            self.message(str(error))
+            return
+        self.sync_controls()
+        self.message('Combo saved')
+
     def refresh_spectrum(self):
         if not self.is_running or not self.query('#page'):
             return
@@ -410,6 +410,10 @@ class Dashboard(App):
         if not self.is_running or not self.query('#page'):
             return
         self.data = d = self.backend.status()
+        blocks, strips, known = strip_layout(d)
+        self.query_one('#standby-leds', LEDPreview).show_colors(
+            d.get('strip_preview', []) if not d.get('stale', True) and known else [], blocks, strips,
+            'Live output unavailable' if d.get('stale', True) else 'Full strip preview requires the updated Pi engine')
         sound = getattr(self.displayed, 'behavior', None) == 'sound'
         self.query_one('#path-health', Static).update(link_summary(d, sound))
         self.query_one('#detail-health', Static).update(health_lines(d | {'audio_graph': d.get('audio_graph', self.graph)}) if sound else
@@ -432,7 +436,7 @@ class Dashboard(App):
             self.refresh_audio()
         for widget in self.query('#controls Button, #controls Input, #controls Select, #controls Slider, #spectrum-pane Button, #spectrum-pane Slider'):
             widget.disabled = not self.backend.controls_available
-        if not isinstance(self.screen, ColorPicker) and not isinstance(self.focused, Input):
+        if not isinstance(self.screen, ModalScreen) and not isinstance(self.focused, Input):
             try:
                 if self.backend.settings() != self.displayed:
                     self.sync_controls(keep_draft=True)

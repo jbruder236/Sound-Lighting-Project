@@ -28,7 +28,7 @@ Adding another span? See the [dual-strip setup](docs/second-strip.md).
 ## Light it up
 
 An Omarchy app for the whole room.
-Press **SUPER+SPACE**, search **Sound Lighting**, and open it. Eight scenes, brightness and warm/cool sliders,
+Press **SUPER+SPACE**, search **Sound Lighting**, and open it. Palettes, saved color combos, brightness and warm/cool sliders,
 a separate color-picker window, and live sound/connection health follow your Pi.
 If it is powered off, the app stays open and retries automatically.
 
@@ -77,6 +77,13 @@ this branch. The White slider tunes Workshop from warm to cool; its midpoint
 preserves the original tint. Try `sudo lights white 25`.
 **Custom**, on this branch, carries your chosen hue through slow motion and soft
 sound response. Choose it in the picker, or run `sudo lights color '#ff2870'`.
+
+For precise repeating patterns, choose **Standby → Palette → Combos**. Select a
+saved combo or use **New combo… / Edit combo…** to name it, choose 1–32 colors,
+and set the number of consecutive LED blocks for each color. Reorder colors with
+the arrows. The editor previews every addressable block before you apply; the
+dashboard shows the actual output commands for both 100-block strips. Patterns
+repeat and restart at block 1 on each strip. [Combo editor guide →](docs/dashboard.md#custom-color-combos)
 
 Read the [daily controls and recovery guide](docs/operations.md), or the
 [hardware/audio setup](docs/setup.md) for a fresh machine. Always stop the service

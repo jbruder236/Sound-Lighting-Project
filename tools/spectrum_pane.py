@@ -10,6 +10,7 @@ from textual.containers import Vertical
 from textual.widgets import Label, Static
 from spectrum import BANDS, HUES, PUNCH_HUES
 from connection_health import music_fault
+from led_preview import LEDPreview, strip_layout
 
 COLORS = ['#' + ''.join(f'{round(c*255):02x}' for c in colorsys.hsv_to_rgb(h, 1, 1)) for h in HUES]
 RANGES = ('40–160', '160–400', '400–1k', '1k–2.5k', '2.5k–6k', '6k–12k')
@@ -77,18 +78,8 @@ class BandChart(Static):
         return text
 
 
-class StripPreview(Static):
-    colors = ()
-
-    def render(self):
-        text = Text(no_wrap=True)
-        width = self.content_size.width
-        if self.colors:
-            for x in range(width):
-                text.append('█', style=self.colors[min(len(self.colors)-1, x * len(self.colors) // max(1, width))])
-        else:
-            text.append('Output unavailable', style='dim')
-        return text
+class StripPreview(LEDPreview):
+    """All addressable blocks, including separate strips, without resampling."""
 
 
 class SpectrumPane(Vertical):
@@ -106,7 +97,7 @@ class SpectrumPane(Vertical):
         self.query_one('#fft-cadence').tooltip = ('Measured over 10 seconds: fresh laptop FFTs, frames received by the Pi, '
             'and distinct frames consumed by the light engine. Render rate counts LED frames. '
             'The bounded playback buffer absorbs Wi-Fi bursts; it adds the shown delay.')
-        self.query_one(StripPreview).tooltip = 'Sampled smoothed RGB commands, including brightness. Screen colors approximate the LEDs.'
+        self.query_one(StripPreview).tooltip = 'Every smoothed RGB command, including brightness. One square per addressable LED block; screen colors approximate the LEDs.'
 
     def show_status(self, data):
         stale = data.get('stale', True)
@@ -116,8 +107,9 @@ class SpectrumPane(Vertical):
         chart.band_colors = ['#' + ''.join(f'{round(c*255):02x}' for c in colorsys.hsv_to_rgb(h, 1, 1)) for h in hues]
         chart.update_levels(data.get('spectrum_bands', [0.] * 6), receiving)
         preview = self.query_one(StripPreview)
-        preview.colors = data.get('strip_preview', []) if not stale else []
-        preview.refresh()
+        blocks, strips, known = strip_layout(data)
+        preview.show_colors(data.get('strip_preview', []) if not stale and known else [], blocks, strips,
+                            'Output unavailable' if stale else 'Full strip preview requires the updated Pi engine')
         palette = 'White' if data.get('scene') == 'workshop' else data.get('scene', 'palette').title()
         sections = data.get('frequency_style') == 'sections' and data.get('behavior') == 'sound'
         fault = music_fault(data)

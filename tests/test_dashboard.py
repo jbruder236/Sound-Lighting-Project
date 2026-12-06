@@ -240,7 +240,8 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             atomic_json(self.status, dict(updated_at=time.time(), color_source='spectrum',
                 frequency_style='punch',
                 scene='rainbow', spectrum='receiving', spectrum_bands=[.8, .1, .1, 0, 0, 0],
-                spectrum_active=True, strip_preview=['#ff8000', '#ff3000']))
+                spectrum_active=True, blocks_per_strip=2, strip_count=1,
+                strip_preview=['#ff8000', '#ff3000']))
             app.refresh_status()
             self.assertEqual(app.query_one(BandChart).levels[0], .8)
             self.assertEqual(app.query_one(StripPreview).colors[0], '#ff8000')

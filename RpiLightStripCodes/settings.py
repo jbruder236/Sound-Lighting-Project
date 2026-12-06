@@ -6,11 +6,12 @@ import os
 from pathlib import Path
 import tempfile
 from sections import MIN_HZ, MAX_HZ, DEFAULT_HZ
+from sequences import ColorCombo, DEFAULT_COMBOS, MAX_COMBOS
 
 VERSION = '1.2.0-dev'
 CONFIG_PATH = '/etc/sound-lighting.json'
 STATUS_PATH = '/run/sound-lighting/status.json'
-SCENES = ('rainbow', 'spectrum', 'aurora', 'sunset', 'ocean', 'ember', 'candy', 'workshop', 'custom')
+SCENES = ('rainbow', 'spectrum', 'aurora', 'sunset', 'ocean', 'ember', 'candy', 'workshop', 'custom', 'sequence')
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,12 @@ class Settings:
     punch: int = 50
     color_delta: int = 50
     sections_hz: int = DEFAULT_HZ
+    combos: tuple[ColorCombo, ...] = DEFAULT_COMBOS
+    combo: str = DEFAULT_COMBOS[0].name
+
+    @property
+    def selected_combo(self):
+        return next(combo for combo in self.combos if combo.name == self.combo)
 
     @classmethod
     def parse(cls, values):
@@ -35,6 +42,15 @@ class Settings:
         if unknown:
             raise ValueError('Unknown settings: ' + ', '.join(sorted(unknown)))
         merged = asdict(cls()) | values
+        combos = merged['combos']
+        if not isinstance(combos, (list, tuple)) or not 1 <= len(combos) <= MAX_COMBOS:
+            raise ValueError(f'Save 1–{MAX_COMBOS} color combos')
+        merged['combos'] = tuple(ColorCombo.parse(combo) for combo in combos)
+        names = [combo.name for combo in merged['combos']]
+        if len(set(name.casefold() for name in names)) != len(names):
+            raise ValueError('Each combo needs a unique name')
+        if merged['combo'] not in names:
+            raise ValueError('Choose a saved color combo')
         if merged['scene'] not in SCENES:
             raise ValueError('scene must be one of: ' + ', '.join(SCENES))
         if merged['scene'] == 'spectrum':
