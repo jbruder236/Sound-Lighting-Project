@@ -14,10 +14,11 @@ def main():
     boot = Path('/boot/firmware/config.txt')
     text = boot.read_text()
     dropin = Path('/etc/systemd/system/addy-bluetooth.service.d/dual-strip.conf')
+    single = dropin.with_name('strip-1.conf')
     blacklist = Path('/etc/modprobe.d/sound-lighting-pwm.conf')
     backup = Path('/var/backups/sound-lighting') / datetime.datetime.now().strftime('dual-%Y%m%d-%H%M%S')
     backup.mkdir(parents=True)
-    for path in (boot, dropin, blacklist):
+    for path in (boot, dropin, single, blacklist):
         if path.exists():
             destination = backup / path.relative_to('/')
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -28,6 +29,7 @@ def main():
         boot.write_text(text.rstrip() + '\n\n[all]\n' + marker + '\ndtparam=audio=off\n')
     blacklist.write_text('# PWM is owned by the LED service. USB/Bluetooth audio remain available.\nblacklist snd_bcm2835\n')
     dropin.parent.mkdir(parents=True, exist_ok=True)
+    single.unlink(missing_ok=True)
     shutil.copyfile(repo / 'install/dual-strip.conf', dropin)
     subprocess.run(['systemctl', 'daemon-reload'], check=True)
     subprocess.run(['systemctl', 'enable', 'addy-bluetooth.service'], check=True)

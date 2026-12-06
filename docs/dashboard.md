@@ -49,8 +49,9 @@ resizes, and moves between workspaces normally; it no longer forces a floating s
 
 Musical effects open a dedicated live pane with colored band shares and Hz
 ranges, a strip preview, and a short explanation of what controls the output.
-The preview shows every one of the Pi’s smoothed RGB commands after master brightness; it
-is not a measurement of the physical LEDs. Swatches are approximate. Band
+The preview shows every one of the Pi’s smoothed RGB commands, with display
+intensity boosted so colors remain readable at low LED brightness. This affects
+only the screen; it is not a measurement of the physical LEDs. Swatches are approximate. Band
 telemetry is displayed over SSH at up to 20 Hz from the native 60 Hz analysis feed; the RGB preview updates at 5 Hz; narrow windows use horizontal
 meters. Missing/stale data clears the visualization.
 
@@ -62,11 +63,15 @@ creates another; **Edit combo…** changes the selected combo, including its nam
 The library is saved on the Pi with the other settings and survives reopening
 the dashboard and rebooting.
 
-![Combo editor with a full-resolution two-strip design preview](images/combos.png)
+![Combo editor with a high-contrast preview of strip 1](images/combos.png)
 
 Set **Number of colors** (1–32), or use + / −. Each row has a hex color, a color
-picker button, and its **LED blocks** count (1–2000). Use ↑ / ↓ to reorder, or ×
-to remove a color. Each block is one addressable group on the real WS2811 strip,
+picker button, and its **Block size** (1–2000 consecutive LED groups). Type the
+size directly or use the row's **− / +** buttons for one-group adjustments.
+**All block sizes → Set all** changes every color's size together; Enter in that
+field also applies it. These changes update the draft preview immediately;
+**Apply combo** sends the result to the lights. Use ↑ / ↓ to reorder, or ×
+to remove a color. Each cell is one addressable group on the real WS2811 strip,
 which may contain several physical LED packages wired to the same controller.
 
 For example, red × 3, blue × 2, and black × 1 repeats as three red blocks, two blue
@@ -75,10 +80,11 @@ repeats until its end; an incomplete final repeat is cut short. If a cycle is
 longer than the strip, the editor tells you that only its first blocks fit.
 The layout is steady in Standby, with the normal fade when applying a change.
 
-The **design preview** updates as you edit, before saving, at full color intensity.
-Each square represents exactly one block; an outlined square is off. Read left
+The **design preview** updates as you edit, before saving. Large colored cells on
+a dark background boost display intensity without changing the saved RGB values
+or the lights' brightness. Each cell represents exactly one block; **×** is off. Read left
 to right, then continue on the next row. Row labels show the starting block
-number. The two installed strips appear separately, with all 100 blocks each.
+number. Only **strip 1** is currently installed, with all **100 addressable blocks** shown.
 Narrow windows wrap the rows without dropping or combining blocks. Strip size
 comes from the Pi; an unavailable size is explicitly labeled as an assumed
 100-block strip.
@@ -86,8 +92,9 @@ comes from the Pi; an unavailable size is explicitly labeled as an assumed
 **Apply combo** saves and selects the pattern in Standby; **Cancel / Escape**
 leaves the lights and saved combo unchanged. Up to 32 named combos are supported.
 Brightness and other preferences are preserved. The main dashboard’s **live
-output** preview is available in both Standby and Sound and includes brightness
-and the engine’s fading. It shows commands sent to the LEDs, not measured light.
+output** preview is available in both Standby and Sound and follows the engine’s
+colors and fading, with display intensity boosted for readability. Off blocks
+remain visibly marked. It shows commands sent to the LEDs, not measured light.
 An older Pi engine must be updated and restarted to provide the full preview.
 
 The music pane also shows **FFT → Pi → lights Hz**, measured from actual events

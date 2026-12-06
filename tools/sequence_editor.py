@@ -8,7 +8,7 @@ from textual.widgets import Button, Input, Label, Static
 
 from color_picker import ColorPicker
 from led_preview import LEDPreview
-from sequences import ColorCombo, ColorRun, MAX_COLORS, hex_color, sequence_colors
+from sequences import ColorCombo, ColorRun, MAX_COLORS, MAX_BLOCKS, hex_color, sequence_colors
 
 NEW_COLORS = ('#ff2870', '#00dcca', '#8040ff', '#ffd040', '#46ffb0', '#3070ff')
 
@@ -33,8 +33,10 @@ class SequenceEditor(ModalScreen[ColorCombo | None]):
                 Label(str(i + 1), classes='sequence-index'),
                 Input(run['color'], id=f'run-color-{i}', max_length=7, compact=True),
                 Button('●', id=f'run-pick-{i}', compact=True, tooltip='Choose this color'),
+                Button('−', id=f'run-less-{i}', compact=True, tooltip='One fewer LED block in this color'),
                 Input(str(run['leds']), id=f'run-leds-{i}', classes='run-leds', type='integer', compact=True,
                       tooltip='Consecutive addressable LED blocks in this color (1–2000)'),
+                Button('+', id=f'run-more-{i}', compact=True, tooltip='One more LED block in this color'),
                 Button('↑', id=f'run-up-{i}', compact=True, disabled=i == 0, tooltip='Move earlier'),
                 Button('↓', id=f'run-down-{i}', compact=True, disabled=i == self.count - 1, tooltip='Move later'),
                 Button('×', id=f'run-remove-{i}', compact=True, disabled=self.count == 1, tooltip='Remove color'),
@@ -51,12 +53,17 @@ class SequenceEditor(ModalScreen[ColorCombo | None]):
                 yield Button('−', id='fewer-colors', compact=True)
                 yield Button('+', id='more-colors', compact=True)
             with VerticalScroll(id='sequence-scroll'):
-                yield Static(' #  Color / hex     LED blocks   Order', classes='muted')
+                with Horizontal(id='all-blocks-row'):
+                    yield Label('All block sizes')
+                    yield Input('10', id='all-block-size', type='integer', compact=True)
+                    yield Button('Set all', id='set-all-blocks', compact=True)
+                yield Static(' # Color / hex   Block size   Order', classes='muted')
                 with Vertical(id='sequence-rows'):
                     yield from self.rows()
+                yield Static('Block size = consecutive LED groups per color. Type a number or use − / +.', classes='muted')
                 yield Static('Pattern repeats from block 1 on each strip. The last repeat stops at the strip end.', classes='muted')
                 yield Static('', id='sequence-summary', markup=False)
-                yield Static('Design preview · one square = one addressable LED block', classes='muted')
+                yield Static('Color preview · boosted · one cell = one LED block', classes='muted')
                 yield LEDPreview(id='sequence-preview')
             yield Static('', id='sequence-error', markup=False)
             with Horizontal(classes='row'):
@@ -166,11 +173,20 @@ class SequenceEditor(ModalScreen[ColorCombo | None]):
         elif name in ('more-colors', 'fewer-colors'):
             self.query_one('#color-count', Input).value = str(max(1, min(MAX_COLORS,
                 self.count + (1 if name == 'more-colors' else -1))))
+        elif name == 'set-all-blocks':
+            self.set_all_blocks()
         elif name.startswith('run-'):
             _, action, index = name.split('-')
             i = int(index)
             self.capture_rows()
-            if action == 'pick':
+            if action in ('less', 'more'):
+                field = self.query_one(f'#run-leds-{i}', Input)
+                try:
+                    value = int(field.value)
+                except ValueError:
+                    value = 1
+                field.value = str(max(1, min(MAX_BLOCKS, value + (1 if action == 'more' else -1))))
+            elif action == 'pick':
                 try:
                     color = hex_color(self.draft[i]['color'])
                 except ValueError:
@@ -189,6 +205,27 @@ class SequenceEditor(ModalScreen[ColorCombo | None]):
                 if 0 <= j < self.count:
                     self.draft[i], self.draft[j] = self.draft[j], self.draft[i]
                     await self.rebuild_rows()
+
+    @on(Input.Submitted, '#all-block-size')
+    def set_all_submitted(self, event):
+        event.stop()
+        self.set_all_blocks()
+
+    def set_all_blocks(self):
+        try:
+            value = int(self.query_one('#all-block-size', Input).value)
+            if not 1 <= value <= MAX_BLOCKS:
+                raise ValueError
+        except ValueError:
+            self.query_one('#sequence-error', Static).update(f'All block sizes: enter 1–{MAX_BLOCKS}')
+            return
+        self.capture_rows()
+        for i in range(self.count):
+            self.draft[i]['leds'] = str(value)
+            field = self.query_one(f'#run-leds-{i}', Input)
+            with field.prevent(Input.Changed):
+                field.value = str(value)
+        self.update_preview()
 
     def action_cancel(self):
         self.dismiss(None)

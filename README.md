@@ -82,8 +82,10 @@ For precise repeating patterns, choose **Standby → Palette → Combos**. Selec
 saved combo or use **New combo… / Edit combo…** to name it, choose 1–32 colors,
 and set the number of consecutive LED blocks for each color. Reorder colors with
 the arrows. The editor previews every addressable block before you apply; the
-dashboard shows the actual output commands for both 100-block strips. Patterns
-repeat and restart at block 1 on each strip. [Combo editor guide →](docs/dashboard.md#custom-color-combos)
+dashboard shows all 100 blocks of the currently installed strip 1. Large cells
+and boosted preview colors keep patterns readable at low LED brightness.
+Type a block size, use its −/+ buttons, or set every color's size at once.
+Patterns repeat from block 1. [Combo editor guide →](docs/dashboard.md#custom-color-combos)
 
 Read the [daily controls and recovery guide](docs/operations.md), or the
 [hardware/audio setup](docs/setup.md) for a fresh machine. Always stop the service
@@ -109,7 +111,7 @@ The tagged 1.0 release remains in Git history; current development includes the 
 | Fixed during tuning | Capture recovery; stale Bluetooth endpoints; invalid live settings; orderly recorder and LED cleanup. |
 | Known limitations | Tested Pi 4 layout only. Bluetooth/AUX timing is uncalibrated. Power/current limiting is external; no multi-day endurance claim. |
 
-Current wiring: **GPIO21 / physical pin 40**, **GBR**, **100 addressable groups**.
+Current wiring: **strip 1 only · GPIO18 / physical pin 12**, **GBR**, **100 addressable groups**.
 Group count is not necessarily the number of physical LEDs. Brightness is capped
 at 255; the animation varies individual channel levels below that ceiling.
 

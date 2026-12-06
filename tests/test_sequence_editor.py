@@ -100,15 +100,15 @@ class SequenceEditorTests(unittest.IsolatedAsyncioTestCase):
         async with app.run_test(size=(110, 44)) as pilot:
             preview = app.query_one('#standby-leds', LEDPreview)
             await pilot.pause()
-            self.assertEqual(preview.render().plain.count('■'), 200)
+            self.assertEqual(preview.render().plain.count('▆▆'), 200)
             await pilot.resize_terminal(54, 28)
             await pilot.pause()
-            self.assertEqual(preview.render().plain.count('■'), 200)
+            self.assertEqual(preview.render().plain.count('▆▆'), 200)
             self.assertIn('Strip 2', preview.render().plain)
             app.edit_combo()
             await pilot.pause()
             editor = app.screen
-            self.assertEqual(editor.query_one(LEDPreview).render().plain.count('■'), 200)
+            self.assertEqual(editor.query_one(LEDPreview).render().plain.count('▆▆'), 200)
             editor.query_one('#color-count', Input).value = '32'
             await pilot.pause()
             self.assertEqual(len(editor.query('.sequence-row')), 32)
@@ -137,3 +137,47 @@ class SequenceEditorTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(app.query_one('#edit-combo').disabled)
             app.edit_combo()
             self.assertNotIsInstance(app.screen, SequenceEditor)
+
+    async def test_single_strip_contrast_and_easy_block_sizes(self):
+        atomic_json(self.backend.status_path, dict(updated_at=time.time(), blocks_per_strip=100, strip_count=1,
+                                                   strip_preview=['#30120d'] * 99 + ['#000000']))
+        app = Dashboard(self.backend)
+        async with app.run_test(size=(110, 44)) as pilot:
+            await pilot.pause()
+            preview = app.query_one('#standby-leds', LEDPreview)
+            rendered = preview.render()
+            self.assertEqual(rendered.plain.count('▆▆'), 99)
+            self.assertEqual(rendered.plain.count('×'), 1)
+            self.assertNotIn('Strip 2', rendered.plain)
+            self.assertIn('#ff6045', [str(span.style) for span in rendered.spans])
+            self.assertEqual(preview.colors[0], '#30120d')  # Boost only the screen.
+            await pilot.click('#edit-combo')
+            editor = app.screen
+            await pilot.click('#run-more-0')
+            self.assertEqual(editor.query_one('#run-leds-0', Input).value, '11')
+            await pilot.click('#run-less-0')
+            self.assertEqual(editor.query_one('#run-leds-0', Input).value, '10')
+            editor.query_one('#all-block-size', Input).value = '3'
+            await pilot.click('#set-all-blocks')
+            self.assertEqual([run.leds for run in editor.valid_combo.colors], [3, 3])
+            self.assertEqual(editor.query_one(LEDPreview).colors[:6], ['#ff2870'] * 3 + ['#00dcca'] * 3)
+            editor.query_one('#all-block-size', Input).value = '0'
+            await pilot.click('#set-all-blocks')
+            self.assertEqual([run.leds for run in editor.valid_combo.colors], [3, 3])
+            editor.query_one('#run-leds-0', Input).value = '1'
+            await pilot.click('#run-less-0')
+            self.assertEqual(editor.query_one('#run-leds-0', Input).value, '1')
+            await pilot.resize_terminal(54, 28)
+            await pilot.pause()
+            self.assertLessEqual(editor.query_one('#run-remove-0').region.right,
+                                 editor.query_one('#sequence-scroll').content_region.right)
+            await pilot.click('#apply-sequence')
+            await pilot.pause()
+            self.assertEqual([run.leds for run in self.backend.settings().selected_combo.colors], [1, 3])
+
+    def test_preview_boost_preserves_off_and_full_intensity_colors(self):
+        from led_preview import preview_color
+        self.assertEqual(preview_color('#000000'), '#000000')
+        self.assertEqual(preview_color('#ff0080'), '#ff0080')
+        self.assertEqual(preview_color('#100008'), '#ff0080')
+        self.assertEqual(preview_color('#080808'), '#ffffff')

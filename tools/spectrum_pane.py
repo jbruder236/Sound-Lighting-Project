@@ -89,7 +89,7 @@ class SpectrumPane(Vertical):
         yield Static('', id='spectrum-control', markup=False)
         yield Static('', id='fft-cadence', classes='muted', markup=False)
         yield BandChart(id='bands')
-        yield Static('strip · live output', classes='muted')
+        yield Static('strip · live colors · boosted for clarity', classes='muted')
         yield StripPreview(id='strip-preview')
 
     def on_mount(self):
@@ -97,7 +97,7 @@ class SpectrumPane(Vertical):
         self.query_one('#fft-cadence').tooltip = ('Measured over 10 seconds: fresh laptop FFTs, frames received by the Pi, '
             'and distinct frames consumed by the light engine. Render rate counts LED frames. '
             'The bounded playback buffer absorbs Wi-Fi bursts; it adds the shown delay.')
-        self.query_one(StripPreview).tooltip = 'Every smoothed RGB command, including brightness. One square per addressable LED block; screen colors approximate the LEDs.'
+        self.query_one(StripPreview).tooltip = 'Every LED block in order. Preview colors are boosted for readability; LED brightness is unchanged. × marks an off block.'
 
     def show_status(self, data):
         stale = data.get('stale', True)

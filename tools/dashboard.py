@@ -139,7 +139,7 @@ class Dashboard(App):
                         yield Static('', id='saved', markup=False)
                     with Vertical(id='standby-preview', classes='panel'):
                         yield Label('strip · live output', classes='eyebrow')
-                        yield Static('One square = one addressable LED block', classes='muted')
+                        yield Static('Colors boosted for clarity · one cell = one LED block', classes='muted')
                         yield LEDPreview(id='standby-leds')
                     with Vertical(id='stats-panel', classes='panel'):
                         yield Label('timing · milliseconds', classes='eyebrow')

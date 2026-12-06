@@ -2,6 +2,11 @@
 
 ## 1.2.0-dev · explicit modes and compact timing
 
+- Support strip 1 alone on its existing GPIO18 PWM connection, with a persistent
+  single-strip override and 100-block telemetry for the current installation.
+- Make previews easier to read at low brightness with large, separated cells,
+  boosted display colors, brighter row numbers, and explicit off markers.
+  Add per-color block-size −/+ controls and a Set all shortcut in the combo editor.
 - Add saved custom color combos in Standby: choose the number of colors, LED
   blocks per color, color order, and names, with draft preview and Apply/Cancel.
   Repeat patterns separately on each strip and preserve single-color Custom.

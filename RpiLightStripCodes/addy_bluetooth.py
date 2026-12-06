@@ -28,6 +28,19 @@ RATE, CHUNK = 48000, 1024
 CAPTURE_LATENCY_MS = 20
 PALETTES = {'sunset': (0.98, 0.10), 'ocean': (0.51, 0.10),
             'ember': (0.04, 0.04), 'candy': (0.86, 0.10)}
+OUTPUT_GPIOS = {'pcm': (21,), 'pwm': (18,), 'dual-pwm': (18, 13)}
+
+
+def output_strip(output, count, brightness):
+    """Keep strip 1 on GPIO18 when the second PWM strip is removed."""
+    from rpi_ws281x import PixelStrip, ws
+    if output in ('pwm', 'dual-pwm') and Path('/sys/module/snd_bcm2835').exists():
+        raise RuntimeError('PWM requires onboard analog audio disabled; reboot after configuring it')
+    if output == 'dual-pwm':
+        from dual_pwm import DualPWMStrip
+        return DualPWMStrip(count, brightness)
+    return PixelStrip(count, OUTPUT_GPIOS[output][0], 800000, 10, False,
+                     brightness, 0, ws.WS2811_STRIP_GBR)
 
 
 class LightState:
@@ -240,8 +253,8 @@ def main():
     ap.add_argument('--scene', choices=SCENES, default='rainbow')
     ap.add_argument('--seconds', type=float, default=10, help='0 means continuous')
     ap.add_argument('--count', type=int, default=100, help='Addressable groups per strip')
-    ap.add_argument('--outputs', choices=('pcm', 'dual-pwm'), default='pcm',
-                    help='One strip on GPIO21, or two on GPIO18 and GPIO13')
+    ap.add_argument('--outputs', choices=tuple(OUTPUT_GPIOS), default='pcm',
+                    help='pcm: GPIO21; pwm: strip 1 on GPIO18; dual-pwm: GPIO18 + GPIO13')
     ap.add_argument('--brightness', type=int, default=255)
     ap.add_argument('--target', default=TARGET, help='PipeWire sink monitor to capture')
     ap.add_argument('--audio-user', default='pi', help='User owning the PipeWire session')
@@ -257,7 +270,8 @@ def main():
         ap.error('Count must be 1..2000 and brightness 0..255')
     if not args.audio_only and os.geteuid() != 0:
         ap.error('Use sudo for GPIO output')
-    pixel_count = args.count * (2 if args.outputs == 'dual-pwm' else 1)
+    output_gpios = OUTPUT_GPIOS[args.outputs]
+    pixel_count = args.count * len(output_gpios)
     try:
         initial = read_settings(args.config) if args.config else Settings.parse({
             'scene': args.scene, 'brightness': args.brightness,
@@ -280,15 +294,8 @@ def main():
     max_rms = 0.0
     try:
         if not args.audio_only:
-            from rpi_ws281x import PixelStrip, Color, ws
-            if args.outputs == 'dual-pwm':
-                if Path('/sys/module/snd_bcm2835').exists():
-                    raise RuntimeError('Dual PWM requires onboard analog audio disabled; reboot after configuring it')
-                from dual_pwm import DualPWMStrip
-                strip = DualPWMStrip(args.count, initial.brightness)
-            else:
-                strip = PixelStrip(args.count, 21, 800000, 10, False,
-                                  initial.brightness, 0, ws.WS2811_STRIP_GBR)
+            from rpi_ws281x import Color
+            strip = output_strip(args.outputs, args.count, initial.brightness)
             strip.begin()
             initialized = True
         start = time.monotonic()
@@ -362,10 +369,10 @@ def main():
                         **reader.status(now), **spectrum_reader.status(now),
                         'version': VERSION, 'state': 'running', 'updated_at': time.time(),
                         'pid': os.getpid(), 'target': args.target,
-                        'output_gpios': [18, 13] if args.outputs == 'dual-pwm' else [21],
+                        'output_gpios': output_gpios,
                         'pixel_count': pixel_count,
                         'blocks_per_strip': args.count,
-                        'strip_count': 2 if args.outputs == 'dual-pwm' else 1,
+                        'strip_count': len(output_gpios),
                         'uptime_seconds': round(now - start, 1), 'scene': config.scene,
                         'brightness_percent': round(config.brightness / 255 * 100),
                         'mode': state.mode, 'behavior': config.behavior, 'color': config.color,
