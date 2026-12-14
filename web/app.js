@@ -1,0 +1,1261 @@
+const $ = (id) => document.getElementById(id);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+const escapeHTML = (s) =>
+  String(s).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
+const validColor = (s) => typeof s === "string" && /^#[\da-f]{6}$/i.test(s);
+const numeric = (x, digits = 1) =>
+  Number.isFinite(x) ? x.toFixed(digits) : "—";
+const icons = {
+  studio:
+    '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  palette:
+    '<circle cx="12" cy="12" r="9"/><path d="M12 3c-6 6 6 12 0 18M3 12h18"/>',
+  signal: '<path d="M3 13h3l3-8 5 15 4-10 3 3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  wave: '<path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4"/>',
+  power: '<path d="M12 2v10m-6-7a9 9 0 1 0 12 0"/>',
+};
+for (const el of $$("[data-icon]"))
+  el.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${icons[el.dataset.icon] || ""}</svg>`;
+
+const palettes = [
+  {
+    id: "aurora",
+    name: "Aurora",
+    subtitle: "A northern state of mind",
+    note: "Cyan, blue, and violet in slow-moving curtains.",
+    tag: "COOL / ETHEREAL",
+  },
+  {
+    id: "sunset",
+    name: "Sunset",
+    subtitle: "Stay in the golden hour",
+    note: "Warm pinks and golden light that take their time.",
+    tag: "WARM / UNWIND",
+  },
+  {
+    id: "ocean",
+    name: "Ocean",
+    subtitle: "A deeper kind of calm",
+    note: "Deep blue and turquoise, drifting with the tide.",
+    tag: "DEEP / TRANQUIL",
+  },
+  {
+    id: "ember",
+    name: "Ember",
+    subtitle: "Keep the warmth going",
+    note: "Slow-burning amber with a little fire in it.",
+    tag: "WARM / INTIMATE",
+  },
+  {
+    id: "candy",
+    name: "Candy",
+    subtitle: "A sweeter side of color",
+    note: "Soft violet and saturated pink, playfully blended.",
+    tag: "BRIGHT / PLAYFUL",
+  },
+  {
+    id: "rainbow",
+    name: "Rainbow",
+    subtitle: "The whole color spectrum",
+    note: "Rich, saturated color flowing through the room.",
+    tag: "FULL / VIBRANT",
+  },
+  {
+    id: "workshop",
+    name: "White",
+    subtitle: "A little clarity",
+    note: "Steady white light, from warm amber to cool daylight.",
+    tag: "STEADY / FOCUSED",
+  },
+  {
+    id: "custom",
+    name: "Your color",
+    subtitle: "Find your signature shade",
+    note: "Your favorite hue, carried through a slow-moving glow.",
+    tag: "PERSONAL / LIMITLESS",
+  },
+];
+const effects = [
+  {
+    id: "flow",
+    name: "Flow",
+    label: "Smooth color",
+    title: "Let the colors breathe.",
+    description:
+      "Bass, mids, and highs blend into broad, unhurried washes of color. An easy rhythm for the whole room.",
+    art: '<path d="M0 35Q25 0 50 25T100 25T150 15M0 42Q25 7 50 32T100 32T150 22M0 49Q25 14 50 39T100 39T150 29"/>',
+  },
+  {
+    id: "warble",
+    name: "Warble",
+    label: "Center-out ripples",
+    title: "A ripple through the room.",
+    description:
+      "Gentle waves travel outward from the center. The music gives each ripple its color and movement.",
+    art: '<path d="M0 30h18Q30 30 36 10Q42 0 48 30T72 30T96 30T120 30h30M0 40h18Q30 40 36 20Q42 10 48 40T72 40T96 40T120 40h30"/>',
+  },
+  {
+    id: "punch",
+    name: "Punch",
+    label: "Feel every accent",
+    title: "Give the beat a little bite.",
+    description:
+      "Fast attacks and expressive contrast follow musical accents. Adjust the intensity from gentle to vivid.",
+    art: '<path d="M0 35h22l7-20 9 30 12-40 12 40 8-20 9 10h25l9-15 8 25 9-10h20"/>',
+  },
+  {
+    id: "sections",
+    name: "Sections",
+    label: "Color in motion",
+    title: "A moving memory of the music.",
+    description:
+      "Samples of musical color blend along the strip. A higher sample rate moves the contour faster.",
+    art: '<path d="M0 35h18V15h20v20h20V8h20v27h20V20h20v15h32M0 43h150"/>',
+  },
+];
+const bandNames = ["Bass", "Body", "Mids", "Lead", "Air", "Shine"];
+const bandRanges = [
+  "40–160 Hz",
+  "160–400 Hz",
+  "400–1k Hz",
+  "1–2.5k Hz",
+  "2.5–6k Hz",
+  "6–12k Hz",
+];
+const bandColors = [
+  "#f6a05b",
+  "#ef785d",
+  "#e778aa",
+  "#b48dde",
+  "#739edb",
+  "#71d3c6",
+];
+const punchColors = [
+  "#f27e72",
+  "#eeb75b",
+  "#9bcb72",
+  "#69d6cf",
+  "#7e96ee",
+  "#d283dc",
+];
+
+function paletteCard(p) {
+  return `<button class="palette-card" data-palette="${p.id}" data-control aria-pressed="false" aria-label="${p.name} palette"><div class="palette-art art-${p.id}"><span class="palette-art-label">${p.tag}</span><span class="palette-check" aria-hidden="true">✓</span></div><div class="palette-meta"><span><strong>${p.name}</strong><small>${p.subtitle}</small></span><span aria-hidden="true">↗</span></div></button>`;
+}
+$("studio-palettes").innerHTML = palettes.slice(0, 4).map(paletteCard).join("");
+$("library-palettes").innerHTML = palettes.map(paletteCard).join("");
+$("effect-grid").innerHTML = effects
+  .map(
+    (e) =>
+      `<button class="effect-card" data-effect="${e.id}" data-control aria-pressed="false"><div class="effect-art"><svg viewBox="0 0 150 55" aria-hidden="true">${e.art}</svg></div><strong>${e.name}</strong><small>${e.label}</small></button>`,
+  )
+  .join("");
+for (const [id, className] of [
+  ["studio-bands", "band-meter"],
+  ["signal-bands", "spectrum-band"],
+]) {
+  $(id).innerHTML = bandNames
+    .map(
+      (name, i) =>
+        `<div class="${className}" style="--band-color:${bandColors[i]}">${className === "spectrum-band" ? "<output>—</output>" : ""}<div class="meter-track"><div class="meter-fill"></div></div><span>${name}</span>${className === "band-meter" ? "<output>—</output>" : `<small>${bandRanges[i]}</small>`}</div>`,
+    )
+    .join("");
+}
+
+let state = null,
+  connected = false,
+  socket = null,
+  reconnectTimer = null,
+  lastMessage = 0;
+let pending = {},
+  inFlight = {},
+  writeBusy = false,
+  writeTimer = null,
+  pendingMessage = "",
+  saveError = "";
+let combosSignature = "",
+  lastInspector = "",
+  currentView = "studio",
+  paintQueued = false;
+let toastTimer = null,
+  history = [],
+  lastHistory = 0,
+  draft = null;
+const editing = new Set();
+
+function showToast(message, error = false) {
+  clearTimeout(toastTimer);
+  $("toast").textContent = message;
+  $("toast").classList.toggle("error", error);
+  $("toast").hidden = false;
+  toastTimer = setTimeout(
+    () => {
+      $("toast").hidden = true;
+    },
+    error ? 7500 : 3000,
+  );
+}
+function canControl() {
+  return connected && state?.controls;
+}
+function setView() {
+  const id = location.hash.slice(1);
+  currentView = ["studio", "library", "signal"].includes(id) ? id : "studio";
+  for (const el of $$(".view")) el.hidden = el.id !== `view-${currentView}`;
+  for (const el of $$(".nav-link")) {
+    el.classList.toggle("active", el.dataset.view === currentView);
+    if (el.dataset.view === currentView)
+      el.setAttribute("aria-current", "page");
+    else el.removeAttribute("aria-current");
+  }
+  document.title = `Sound Lighting · ${{ studio: "Studio", library: "Color library", signal: "Signal & health" }[currentView]}`;
+  render();
+  requestPaint();
+}
+window.addEventListener("hashchange", () => {
+  setView();
+  window.scrollTo({ top: 0 });
+});
+
+function accept(snapshot) {
+  if (state && state.instance === snapshot.instance && snapshot.seq < state.seq)
+    return;
+  if (state && state.instance !== snapshot.instance) {
+    pending = {};
+    inFlight = {};
+    history = [];
+    showToast("Studio reconnected. Live settings refreshed.");
+  }
+  state = snapshot;
+  if (!state.controls) {
+    pending = {};
+    editing.clear();
+  }
+  render();
+}
+function connect() {
+  clearTimeout(reconnectTimer);
+  socket = new WebSocket(
+    `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/live`,
+  );
+  socket.addEventListener("message", (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      if (!data.instance || !Number.isInteger(data.seq)) return;
+      connected = true;
+      lastMessage = performance.now();
+      accept(data);
+    } catch {
+      socket.close();
+    }
+  });
+  socket.addEventListener("close", () => {
+    connected = false;
+    pending = {};
+    editing.clear();
+    history = [];
+    render();
+    reconnectTimer = setTimeout(connect, 1800);
+  });
+  socket.addEventListener("error", () => socket.close());
+}
+// A wedged server is different from a healthy socket; do not leave controls live.
+setInterval(() => {
+  if (connected && performance.now() - lastMessage > 6500) {
+    connected = false;
+    pending = {};
+    editing.clear();
+    socket.close();
+    render();
+  }
+}, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    if (lastMessage && performance.now() - lastMessage > 6500) {
+      connected = false;
+      pending = {};
+      socket?.close();
+    }
+    render();
+  }
+});
+
+function queueChanges(changes, message = "") {
+  if (!canControl()) {
+    showToast("The studio is disconnected. Nothing was queued.", true);
+    return;
+  }
+  Object.assign(pending, changes);
+  pendingMessage = message;
+  saveError = "";
+  clearTimeout(writeTimer);
+  writeTimer = setTimeout(flushChanges, 85);
+  renderSaveState();
+}
+async function flushChanges() {
+  if (writeBusy || !Object.keys(pending).length) return;
+  const changes = pending,
+    message = pendingMessage;
+  pending = {};
+  pendingMessage = "";
+  try {
+    await writeChanges(changes, null, message);
+  } catch (error) {
+    pending = {};
+    showToast(error.message, true);
+  }
+  if (Object.keys(pending).length) writeTimer = setTimeout(flushChanges, 60);
+}
+async function writeChanges(changes, expected = null, message = "") {
+  if (!canControl())
+    throw new Error("Controls unavailable. Nothing was queued.");
+  if (writeBusy)
+    throw new Error("A change is still saving. Try again in a moment.");
+  expected ??= Object.fromEntries(
+    Object.keys(changes).map((key) => [
+      key,
+      structuredClone(state.settings[key]),
+    ]),
+  );
+  writeBusy = true;
+  inFlight = changes;
+  saveError = "";
+  renderControls();
+  renderSaveState();
+  try {
+    const response = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Lighting-Client": "studio",
+      },
+      body: JSON.stringify({ changes, expected }),
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      if (data.state) accept(data.state);
+      throw new Error(
+        data.error || "Change could not be saved. Check the live settings.",
+      );
+    }
+    accept(data);
+    if (message) showToast(message);
+  } catch (error) {
+    saveError =
+      error.name === "TimeoutError" || error instanceof TypeError
+        ? "Save not confirmed. Check live settings before retrying."
+        : error.message;
+    pending = {};
+    throw new Error(saveError);
+  } finally {
+    writeBusy = false;
+    inFlight = {};
+    render();
+  }
+}
+function renderControls() {
+  for (const el of $$("[data-control], [data-setting]"))
+    el.disabled = !canControl() || (writeBusy && el.type !== "range");
+  if (state?.settings?.combos.length >= 32) $("new-combo").disabled = true;
+}
+function renderSaveState() {
+  const busy = writeBusy || Object.keys(pending).length;
+  $("save-state").textContent = !connected
+    ? "Waiting for studio"
+    : !state?.controls
+      ? state?.readonly
+        ? "Read only"
+        : "Controls paused"
+      : saveError
+        ? "Save unconfirmed"
+        : busy
+          ? "Saving changes…"
+          : state.demo
+            ? "Demo saved"
+            : "Saved to your Pi";
+  $("save-dot").className =
+    `status-dot ${canControl() && !saveError ? "online" : "offline"}`;
+}
+function layout() {
+  const n = state?.status?.blocks_per_strip;
+  const known = Number.isInteger(n) && n >= 1 && n <= 2000;
+  return { blocks: known ? n : 100, known }; // Only strip 1 is physically installed.
+}
+function liveColors() {
+  const data = state?.status;
+  if (!connected || !data || data.stale || !layout().known) return [];
+  const colors = data.strip_preview;
+  const n = layout().blocks;
+  if (
+    !Array.isArray(colors) ||
+    colors.length < n ||
+    !colors.slice(0, n).every(validColor)
+  )
+    return [];
+  return colors.slice(0, n);
+}
+function boosted(color) {
+  if (!validColor(color)) return "#30382a";
+  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const peak = Math.max(...rgb);
+  return peak
+    ? "#" +
+        rgb
+          .map((c) =>
+            Math.round((c / peak) * 255)
+              .toString(16)
+              .padStart(2, "0"),
+          )
+          .join("")
+    : "#000000";
+}
+function updateRange(id, value, suffix = "") {
+  const el = $(id);
+  if (
+    !editing.has(id) &&
+    !(el.dataset.setting in pending) &&
+    !(el.dataset.setting in inFlight)
+  )
+    el.value = value;
+  el.style.setProperty(
+    "--fill",
+    `${((Number(el.value) - Number(el.min)) / (Number(el.max) - Number(el.min))) * 100}%`,
+  );
+  $(id + "-value").textContent = el.value + suffix;
+  el.setAttribute(
+    "aria-valuetext",
+    `${el.value}${id === "brightness" ? " percent" : suffix}`,
+  );
+}
+function render() {
+  const s = state?.settings,
+    d = state?.status || {};
+  const live = connected && !d.stale;
+  const piConnected = connected && !!(d.control_connected ?? !d.stale);
+  $("demo-badge").hidden = !state?.demo;
+  $("viewers").textContent =
+    `${state?.clients || 1} ${state?.clients === 1 ? "view" : "views"} in sync`;
+  $("connection-pill").innerHTML =
+    `<i class="status-dot ${piConnected ? "online" : "offline"}"></i><span>${!connected ? "Reconnecting" : state?.demo ? "Demo studio" : piConnected ? "Pi connected" : "Pi offline"}</span>`;
+  $("device-dot").className = `status-dot ${live ? "online" : "offline"}`;
+  $("device-status").textContent = !connected
+    ? "Studio disconnected"
+    : state?.demo
+      ? "Simulated installation"
+      : live
+        ? "Engine running"
+        : piConnected
+          ? "Engine unavailable"
+          : "Reconnecting to Pi";
+  $("hardware-label").textContent =
+    `Strip 1 · ${layout().blocks} LED groups${layout().known ? "" : " (assumed)"}`;
+  let notice = !connected
+    ? "Connecting to your studio. Controls resume when live state returns; no changes are queued."
+    : state?.error
+      ? state.error
+      : !piConnected
+        ? `${state?.connection || "Pi unavailable"}. Controls will return automatically. Unsent changes are discarded.`
+        : state?.readonly
+          ? "Read-only studio. You can explore the live output; changing settings is disabled."
+          : state?.demo
+            ? "Demo studio · Light and audio are simulated. Try every control—your physical lights stay untouched."
+            : !live
+              ? "The Pi is connected, but the light engine is not reporting fresh output. Saved settings can still be changed."
+              : "";
+  if (d.settings_error) notice = `Settings need attention: ${d.settings_error}`;
+  $("connection-banner").hidden = !notice;
+  $("connection-banner").textContent = notice;
+  renderControls();
+  renderSaveState();
+  if (s) {
+    const sound = s.behavior === "sound";
+    const palette = palettes.find((p) => p.id === s.scene);
+    const effect =
+      effects.find((e) => e.id === s.frequency_style) || effects[0];
+    $("room-kicker").textContent = sound
+      ? "SOUND-REACTIVE LIGHT"
+      : s.scene === "sequence"
+        ? "YOUR COLOR COMBO"
+        : "AMBIENT PALETTE";
+    $("room-name").textContent = sound
+      ? effect.name
+      : s.scene === "sequence"
+        ? s.combo
+        : palette?.name || "Your atmosphere";
+    $("room-description").textContent = sound
+      ? effect.label + " · Let the music lead."
+      : s.scene === "sequence"
+        ? "Your colors. Your rhythm. On repeat."
+        : palette?.note || "";
+    updateRange("brightness", Math.round((s.brightness / 255) * 100));
+    updateRange("white", s.white);
+    updateRange("punch", s.punch);
+    updateRange("sections_hz", s.sections_hz, " Hz");
+    $("brightness-caption").textContent =
+      s.brightness === 0 ? "LIGHTS OFF" : "BRIGHTNESS";
+    for (const el of $$("[data-brightness]"))
+      el.classList.toggle(
+        "selected",
+        Number(el.dataset.brightness) ===
+          Math.round((s.brightness / 255) * 100),
+      );
+    for (const el of $$("[data-mode]"))
+      el.setAttribute("aria-pressed", String(el.dataset.mode === s.behavior));
+    for (const el of $$("[data-palette]"))
+      el.setAttribute(
+        "aria-pressed",
+        String(!sound && el.dataset.palette === s.scene),
+      );
+    for (const el of $$("[data-effect]"))
+      el.setAttribute(
+        "aria-pressed",
+        String(el.dataset.effect === s.frequency_style),
+      );
+    $("ambient-controls").hidden = sound;
+    $("sound-controls").hidden = !sound;
+    $("custom-controls").hidden = s.scene !== "custom";
+    $("white-controls").hidden = s.scene !== "workshop";
+    $("selected-combo").hidden = s.scene !== "sequence";
+    $("selected-combo-name").textContent = s.combo;
+    if (!editing.has("custom")) {
+      $("custom-picker").value = s.color;
+      $("custom-hex").value = s.color;
+    }
+    $("punch-control").hidden = effect.id !== "punch";
+    $("sections-control").hidden = effect.id !== "sections";
+    $("effect-detail-label").textContent =
+      `${effect.name.toUpperCase()} / ${effect.label.toUpperCase()}`;
+    $("effect-detail-title").textContent = effect.title;
+    $("effect-detail-description").textContent = effect.description;
+    renderCombos();
+  }
+  const colors = liveColors();
+  $("preview-badge").innerHTML =
+    `<i class="status-dot ${colors.length ? "online" : "offline"}"></i>${state?.demo ? "SIMULATED" : colors.length ? "LIVE OUTPUT" : "UNAVAILABLE"}`;
+  $("render-rate").textContent = `${live ? numeric(d.render_hz, 0) : "—"} FPS`;
+  $("strip-count").textContent = `${layout().blocks} addressable groups`;
+  $("preview-note").textContent = !colors.length
+    ? "Live output unavailable. Waiting for fresh LED commands."
+    : state?.demo
+      ? "Simulated output · Illustrative room · Display colors boosted."
+      : "LED commands · Illustrative room · Display colors boosted.";
+  renderMiniStrip(colors);
+  if ($("strip-dialog").open) renderInspector(colors);
+  renderSignal(live, d);
+  requestPaint();
+}
+function renderMiniStrip(colors) {
+  const n = Math.min(layout().blocks, 200); // Compact overview; inspector retains every group.
+  const strip = $("mini-strip");
+  if (strip.children.length !== n)
+    strip.replaceChildren(
+      ...Array.from({ length: n }, () => document.createElement("span")),
+    );
+  [...strip.children].forEach((el, i) => {
+    el.style.background = colors.length
+      ? boosted(colors[Math.floor((i * colors.length) / n)])
+      : "#30382a";
+  });
+}
+function renderCombos() {
+  const s = state.settings;
+  const signature = JSON.stringify([s.combos, s.combo, s.scene, s.behavior]);
+  if (signature === combosSignature) return;
+  combosSignature = signature;
+  $("combo-grid").innerHTML = s.combos
+    .map((combo, index) => {
+      const colors = patternColors(combo, 40);
+      const selected =
+        s.scene === "sequence" &&
+        s.combo === combo.name &&
+        s.behavior === "idle";
+      return `<article class="combo-card ${selected ? "selected" : ""}"><div class="combo-preview" aria-hidden="true">${colors.map((c) => `<span style="background:${boosted(c)}"></span>`).join("")}</div><div class="combo-info"><h3>${escapeHTML(combo.name)}</h3><p>${combo.colors.length} colors · ${combo.colors.reduce((a, c) => a + c.leds, 0)} groups per repeat</p><div class="combo-actions"><button class="secondary-button" data-apply-combo="${index}" data-control aria-label="Apply ${escapeHTML(combo.name)}">${selected ? "✓ Applied" : "Apply combo"}</button><button class="text-button" data-edit-combo="${index}" data-control aria-label="Edit ${escapeHTML(combo.name)}">Edit pattern ↗</button></div></div></article>`;
+    })
+    .join("");
+  renderControls();
+}
+function renderSignal(live, d) {
+  const receiving = live && d.spectrum === "receiving";
+  const sound = state?.settings?.behavior === "sound";
+  const levels =
+    receiving && Array.isArray(d.spectrum_bands) ? d.spectrum_bands : [];
+  const colors =
+    state?.settings?.frequency_style === "punch" ? punchColors : bandColors;
+  for (const container of [$("studio-bands"), $("signal-bands")])
+    [...container.children].forEach((el, i) => {
+      const value = Number.isFinite(levels[i]) ? clamp(levels[i], 0, 1) : 0;
+      el.style.setProperty("--level", `${value * 100}%`);
+      el.style.setProperty("--band-color", colors[i]);
+      el.querySelector("output").textContent = receiving
+        ? `${Math.round(value * 100)}%`
+        : "—";
+    });
+  $("audio-state").textContent = receiving
+    ? levels.some((v) => v > 0)
+      ? "Following the music"
+      : "Listening · quiet"
+    : sound
+      ? "Waiting for audio"
+      : "Sound is in standby";
+  $("spectrum-state").textContent = state?.demo
+    ? "SIMULATED"
+    : receiving
+      ? "RECEIVING"
+      : "WAITING";
+  $("spectrum-reason").textContent = !connected
+    ? "Studio connection unavailable."
+    : !live
+      ? "Engine telemetry unavailable."
+      : d.spectrum_reason || "Select Sound to follow live audio.";
+  const rms = live && Number.isFinite(d.rms) ? d.rms : null;
+  $("rms-value").textContent =
+    rms === null ? "—" : rms <= 0 ? "−∞" : numeric(20 * Math.log10(rms), 1);
+  const now = performance.now();
+  if (now - lastHistory >= 190) {
+    history.push([
+      now,
+      rms === null
+        ? null
+        : rms <= 0
+          ? -60
+          : clamp(20 * Math.log10(rms), -60, 0),
+    ]);
+    lastHistory = now;
+  }
+  history = history.filter(([t]) => now - t < 20000);
+  const p = d.publisher;
+  const fft = p
+    ? p.fresh
+      ? p.analysis_hz
+      : null
+    : state?.demo && receiving
+      ? d.analysis_hz
+      : null;
+  const stages = [
+    ["01 / AUDIO ANALYSIS", fft, "Hz", "Fresh frequency frames"],
+    [
+      "02 / PI DELIVERY",
+      receiving ? d.spectrum_delivery_hz : null,
+      "Hz",
+      "Arriving over SSH",
+    ],
+    [
+      "03 / LIGHT ENGINE",
+      live ? d.render_fft_hz : null,
+      "Hz",
+      "Distinct frames consumed",
+    ],
+    [
+      "04 / LED OUTPUT",
+      live ? d.render_hz : null,
+      "fps",
+      "Rendered light frames",
+    ],
+  ];
+  $("signal-path").innerHTML = stages
+    .map(
+      ([label, value, unit, note]) =>
+        `<div class="path-node"><span class="eyebrow">${label}</span><div class="path-value"><strong>${numeric(value)}</strong><small>${unit}</small></div><p>${note}</p></div>`,
+    )
+    .join("");
+  $("timing-rows").innerHTML = (
+    state?.timings || [
+      ["FFT compute", null, null],
+      ["FFT SSH round trip", null, null],
+      ["Pi FFT data age", null, null],
+    ]
+  )
+    .map(
+      ([name, current, average]) =>
+        `<tr><td>${escapeHTML(name)}</td><td>${connected ? numeric(current) : "—"}</td><td>${connected ? numeric(average) : "—"}</td></tr>`,
+    )
+    .join("");
+  const outputs = Array.isArray(d.output_gpios)
+    ? d.output_gpios.map((p) => `GPIO ${p}`).join(" · ")
+    : "Unknown";
+  const rows = [
+    ["Installed strip", "Strip 1 · GPIO 18 / pin 12"],
+    [
+      "Addressable groups",
+      `${layout().blocks}${layout().known ? "" : " (assumed)"}`,
+    ],
+    ["Engine outputs", live ? outputs : "Unknown"],
+    ["Playback buffer", receiving ? `${d.spectrum_buffer_ms ?? "—"} ms` : "—"],
+    ["SSH host", state?.demo ? "Simulation" : state?.host || "—"],
+    [
+      "Engine uptime",
+      live && Number.isFinite(d.uptime_seconds)
+        ? duration(d.uptime_seconds)
+        : "—",
+    ],
+  ];
+  $("hardware-details").innerHTML = rows
+    .map(([key, value]) => `<dt>${key}</dt><dd>${escapeHTML(value)}</dd>`)
+    .join("");
+  if (currentView === "signal") {
+    $("connection-details").replaceChildren();
+    const notes = [
+      state?.connection,
+      d.settings_error,
+      d.control_error && !d.control_connected ? d.control_error : "",
+      d.audio_graph?.error,
+      d.publisher?.problem,
+      d.strip_count > 1
+        ? "The engine reports multiple configured outputs. Only the installed strip 1 is shown in this studio."
+        : "",
+    ];
+    for (const note of notes.filter(Boolean)) {
+      const el = document.createElement("p");
+      el.textContent = note;
+      $("connection-details").append(el);
+    }
+    if (document.querySelector(".diagnostics").open)
+      $("raw-status").textContent = JSON.stringify(d, null, 2);
+  }
+}
+function duration(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60
+    ? `${minutes}m`
+    : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+for (const el of $$("[data-setting]")) {
+  let before = Number(el.value);
+  el.addEventListener("pointerdown", () => {
+    before = Number(el.value);
+    editing.add(el.id);
+  });
+  el.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      el.value = before;
+      el.dispatchEvent(new Event("input"));
+      editing.delete(el.id);
+      el.blur();
+    } else if (
+      [
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Home",
+        "End",
+        "PageUp",
+        "PageDown",
+      ].includes(event.key)
+    ) {
+      if (!editing.has(el.id)) before = Number(el.value);
+      editing.add(el.id);
+    }
+  });
+  el.addEventListener("input", () => {
+    editing.add(el.id);
+    const value = Number(el.value),
+      key = el.dataset.setting;
+    updateRange(el.id, value, key === "sections_hz" ? " Hz" : "");
+    queueChanges({
+      [key]: key === "brightness" ? Math.round((value / 100) * 255) : value,
+    });
+  });
+  el.addEventListener("change", () => {
+    editing.delete(el.id);
+    clearTimeout(writeTimer);
+    flushChanges();
+  });
+  el.addEventListener("blur", () => {
+    editing.delete(el.id);
+  });
+  el.addEventListener("pointercancel", () => {
+    editing.delete(el.id);
+  });
+}
+window.addEventListener("pointerup", () => {
+  for (const key of [...editing]) if (key !== "custom") editing.delete(key);
+});
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  if ("brightness" in button.dataset)
+    queueChanges({
+      brightness: Math.round((Number(button.dataset.brightness) * 255) / 100),
+    });
+  if (button.dataset.mode)
+    queueChanges(
+      button.dataset.mode === "sound"
+        ? { behavior: "sound", color_source: "spectrum" }
+        : { behavior: "idle" },
+    );
+  if (button.dataset.effect)
+    queueChanges({
+      frequency_style: button.dataset.effect,
+      color_source: "spectrum",
+      behavior: "sound",
+    });
+  if (button.dataset.palette) {
+    queueChanges(
+      {
+        scene: button.dataset.palette,
+        behavior: "idle",
+        color_source: "palette",
+      },
+      `${palettes.find((p) => p.id === button.dataset.palette).name} atmosphere applied`,
+    );
+    if (["custom", "workshop"].includes(button.dataset.palette)) {
+      location.hash = "studio";
+      setTimeout(
+        () =>
+          $(
+            button.dataset.palette === "custom"
+              ? "custom-controls"
+              : "white-controls",
+          ).scrollIntoView({
+            block: "center",
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "instant"
+              : "smooth",
+          }),
+        250,
+      );
+    }
+  }
+  if (button.dataset.applyCombo !== undefined)
+    queueChanges(
+      {
+        combo: state.settings.combos[Number(button.dataset.applyCombo)].name,
+        scene: "sequence",
+        behavior: "idle",
+        color_source: "palette",
+      },
+      "Color combo applied",
+    );
+  if (button.dataset.editCombo !== undefined)
+    openCombo(Number(button.dataset.editCombo));
+  if (button.dataset.close) $(button.dataset.close).close();
+});
+$("help-open").addEventListener("click", () => $("help-dialog").showModal());
+$("inspect-strip").addEventListener("click", () => {
+  renderInspector(liveColors());
+  $("strip-dialog").showModal();
+});
+$("new-combo").addEventListener("click", () => openCombo());
+$("edit-selected").addEventListener("click", () =>
+  openCombo(
+    state.settings.combos.findIndex((c) => c.name === state.settings.combo),
+  ),
+);
+for (const dialog of $$("dialog"))
+  dialog.addEventListener("click", (event) => {
+    if (event.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (
+      event.clientX < r.left ||
+      event.clientX > r.right ||
+      event.clientY < r.top ||
+      event.clientY > r.bottom
+    )
+      dialog.close();
+  });
+for (const id of ["custom-picker", "custom-hex"]) {
+  $(id).addEventListener("input", () => {
+    editing.add("custom");
+    const value = $(id).value;
+    if (validColor(value))
+      $(id === "custom-picker" ? "custom-hex" : "custom-picker").value = value;
+  });
+}
+$("custom-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const color = $("custom-hex").value;
+  if (!validColor(color)) return;
+  queueChanges(
+    { color, scene: "custom", color_source: "palette", behavior: "idle" },
+    "Your color, applied",
+  );
+  editing.delete("custom");
+});
+
+function patternColors(combo, count) {
+  const pattern = combo.colors.flatMap((c) =>
+    Array(clamp(Number(c.leds) || 1, 1, 2000)).fill(
+      validColor(c.color) ? c.color : "#000000",
+    ),
+  );
+  return Array.from(
+    { length: count },
+    (_, i) => pattern[i % pattern.length] || "#000000",
+  );
+}
+function blockMarkup(colors) {
+  return colors
+    .map(
+      (color, i) =>
+        `<span class="${color === "#000000" ? "off" : ""}" style="background:${boosted(color)}" title="Group ${i + 1}: ${color}" aria-label="Group ${i + 1}: ${color}">${color === "#000000" ? "×" : ""}</span>`,
+    )
+    .join("");
+}
+function renderInspector(colors) {
+  const key = colors.join("");
+  if (key !== lastInspector || !$("full-strip").children.length) {
+    $("full-strip").innerHTML = blockMarkup(colors);
+    lastInspector = key;
+  }
+  $("full-strip-note").textContent = colors.length
+    ? `Strip 1 · ${colors.length} groups · ${state?.demo ? "simulated" : "live"} output`
+    : "Live output unavailable. No cached output is shown.";
+}
+function openCombo(index = null) {
+  if (!canControl()) return;
+  const s = state.settings;
+  if (index === null && s.combos.length >= 32) {
+    showToast("Your library has 32 combos. Edit an existing one.", true);
+    return;
+  }
+  const combo =
+    index === null
+      ? {
+          name: "",
+          colors: [
+            { color: "#d987c7", leds: 10 },
+            { color: "#70dbc4", leds: 10 },
+          ],
+        }
+      : structuredClone(s.combos[index]);
+  draft = { index, combo, original: structuredClone(s.combos) };
+  $("combo-name").value = combo.name;
+  $("combo-title").textContent =
+    index === null ? "Make something yours." : "A little fine-tuning.";
+  $("combo-error").hidden = true;
+  $("combo-dialog").querySelector(".dialog-footer p").innerHTML = state.demo
+    ? "Repeats from the first block.<br>Saved only to this demo."
+    : "Repeats from the first block.<br>Saved to your Pi when applied.";
+  renderRuns();
+  renderDraft();
+  $("combo-dialog").showModal();
+}
+function renderRuns() {
+  $("color-runs").innerHTML = draft.combo.colors
+    .map(
+      (run, i) =>
+        `<div class="color-run" data-index="${i}"><span class="run-number">${String(i + 1).padStart(2, "0")}</span><input type="color" value="${validColor(run.color) ? run.color : "#000000"}" data-run-color aria-label="Color ${i + 1}"><input type="text" value="${escapeHTML(run.color)}" data-run-hex aria-label="Hex color ${i + 1}" pattern="#[0-9a-fA-F]{6}" maxlength="7" required spellcheck="false"><input type="number" value="${run.leds}" data-run-blocks aria-label="Block size ${i + 1}" min="1" max="2000" required><button type="button" data-move="-1" aria-label="Move color ${i + 1} up" ${i === 0 ? "disabled" : ""}>↑</button><button type="button" data-move="1" aria-label="Move color ${i + 1} down" ${i === draft.combo.colors.length - 1 ? "disabled" : ""}>↓</button><button type="button" data-remove aria-label="Remove color ${i + 1}" ${draft.combo.colors.length === 1 ? "disabled" : ""}>×</button></div>`,
+    )
+    .join("");
+  $("add-color").disabled = draft.combo.colors.length >= 32;
+}
+function renderDraft() {
+  const n = layout().blocks;
+  $("draft-strip").innerHTML = blockMarkup(patternColors(draft.combo, n));
+  const cycle = draft.combo.colors.reduce(
+    (sum, c) => sum + (Number(c.leds) || 1),
+    0,
+  );
+  $("draft-count").textContent =
+    `Strip 1 · ${n} groups${layout().known ? "" : " (assumed)"}`;
+  $("draft-note").textContent =
+    `${cycle} groups per cycle. ${cycle > n ? "Only the first " + n + " groups fit on the strip." : `Repeats ${numeric(n / cycle, 1)} times across the strip.`} This is a draft; your lights have not changed.`;
+}
+$("color-runs").addEventListener("input", (event) => {
+  const row = event.target.closest("[data-index]");
+  if (!row) return;
+  const run = draft.combo.colors[Number(row.dataset.index)],
+    el = event.target;
+  if ("runColor" in el.dataset) {
+    run.color = el.value;
+    row.querySelector("[data-run-hex]").value = el.value;
+  }
+  if ("runHex" in el.dataset) {
+    run.color = el.value;
+    if (validColor(el.value))
+      row.querySelector("[data-run-color]").value = el.value;
+  }
+  if ("runBlocks" in el.dataset) run.leds = Number(el.value);
+  renderDraft();
+});
+$("color-runs").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  const i = Number(button.closest("[data-index]").dataset.index),
+    runs = draft.combo.colors;
+  if ("remove" in button.dataset) runs.splice(i, 1);
+  else {
+    const j = i + Number(button.dataset.move);
+    [runs[i], runs[j]] = [runs[j], runs[i]];
+  }
+  renderRuns();
+  renderDraft();
+});
+$("add-color").addEventListener("click", () => {
+  if (draft.combo.colors.length < 32) {
+    draft.combo.colors.push({ color: "#d9f879", leds: 10 });
+    renderRuns();
+    renderDraft();
+  }
+});
+$("set-all").addEventListener("click", () => {
+  if (!$("all-blocks").reportValidity()) return;
+  const n = Number($("all-blocks").value);
+  if (!Number.isInteger(n) || n < 1 || n > 2000) return;
+  draft.combo.colors.forEach((c) => (c.leds = n));
+  renderRuns();
+  renderDraft();
+});
+$("combo-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!draft) return;
+  const name = $("combo-name").value.trim();
+  const error = $("combo-error");
+  const problem = !name
+    ? "Give your combo a name."
+    : draft.original.some(
+          (c, i) =>
+            i !== draft.index && c.name.toLowerCase() === name.toLowerCase(),
+        )
+      ? "Another combo already has that name."
+      : draft.combo.colors.some(
+            (c) =>
+              !validColor(c.color) ||
+              !Number.isInteger(c.leds) ||
+              c.leds < 1 ||
+              c.leds > 2000,
+          )
+        ? "Use valid hex colors and whole block sizes from 1 to 2000."
+        : null;
+  if (problem) {
+    error.textContent = problem;
+    error.hidden = false;
+    return;
+  }
+  const combos = structuredClone(draft.original),
+    combo = { name, colors: draft.combo.colors };
+  if (draft.index === null) combos.push(combo);
+  else combos[draft.index] = combo;
+  const changes = {
+    combos,
+    combo: name,
+    scene: "sequence",
+    behavior: "idle",
+    color_source: "palette",
+  };
+  const expected = Object.fromEntries(
+    Object.keys(changes).map((key) => [
+      key,
+      key === "combos" ? draft.original : state.settings[key],
+    ]),
+  );
+  try {
+    await writeChanges(
+      changes,
+      expected,
+      "Your pattern is saved and lighting the room",
+    );
+    $("combo-dialog").close();
+  } catch (e) {
+    error.textContent = e.message.includes("another window")
+      ? "The combo library changed while you were editing. Your draft is still here. Copy any changes you need, then reopen the editor to use the latest library."
+      : e.message;
+    error.hidden = false;
+  }
+});
+
+function canvasContext(canvas) {
+  const r = canvas.getBoundingClientRect(),
+    scale = Math.min(devicePixelRatio || 1, 2);
+  if (!r.width || !r.height) return null;
+  const w = Math.round(r.width * scale),
+    h = Math.round(r.height * scale);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  return { ctx, w: r.width, h: r.height };
+}
+function requestPaint() {
+  if (paintQueued || document.hidden) return;
+  paintQueued = true;
+  requestAnimationFrame(() => {
+    paintQueued = false;
+    if (currentView === "studio") drawRoom();
+    if (currentView === "signal") drawHistory();
+  });
+}
+const resizeObserver = new ResizeObserver(requestPaint);
+resizeObserver.observe($("room-canvas"));
+resizeObserver.observe($("history-canvas"));
+function drawRoom() {
+  const c = canvasContext($("room-canvas"));
+  if (!c) return;
+  const { ctx, w, h } = c,
+    colors = liveColors();
+  ctx.clearRect(0, 0, w, h);
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, "#152018");
+  bg.addColorStop(1, "#10170f");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+  // An abstract architectural study, not a model of the physical installation.
+  const corner = [w * 0.57, h * 0.49],
+    left = [-w * 0.08, h * 0.76],
+    right = [w * 1.08, h * 0.71];
+  ctx.fillStyle = "#172017";
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  ctx.lineTo(0, h * 0.86);
+  ctx.lineTo(corner[0], h * 0.69);
+  ctx.lineTo(w, h * 0.85);
+  ctx.lineTo(w, h);
+  ctx.fill();
+  ctx.strokeStyle = "#72836312";
+  ctx.lineWidth = 1;
+  for (let i = -3; i < 10; i++) {
+    ctx.beginPath();
+    ctx.moveTo(corner[0], h * 0.69);
+    ctx.lineTo((i * w) / 6, h * 1.15);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 5; i++) {
+    const y = h * (0.72 + i * 0.075);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#748c6623";
+  ctx.beginPath();
+  ctx.moveTo(corner[0], h * 0.25);
+  ctx.lineTo(corner[0], h * 0.69);
+  ctx.lineTo(w, h * 0.85);
+  ctx.moveTo(corner[0], h * 0.69);
+  ctx.lineTo(0, h * 0.86);
+  ctx.stroke();
+  function point(t) {
+    return t < 0.57
+      ? [
+          left[0] + ((corner[0] - left[0]) * t) / 0.57,
+          left[1] + ((corner[1] - left[1]) * t) / 0.57,
+        ]
+      : [
+          corner[0] + ((right[0] - corner[0]) * (t - 0.57)) / 0.43,
+          corner[1] + ((right[1] - corner[1]) * (t - 0.57)) / 0.43,
+        ];
+  }
+  if (colors.length) {
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    for (
+      let i = 0;
+      i < colors.length;
+      i += Math.max(1, Math.floor(colors.length / 24))
+    ) {
+      if (colors[i] === "#000000") continue;
+      const p = point(i / (colors.length - 1 || 1)),
+        color = boosted(colors[i]);
+      const glow = ctx.createRadialGradient(
+        p[0],
+        p[1],
+        0,
+        p[0],
+        p[1],
+        w * 0.22,
+      );
+      glow.addColorStop(0, color + "31");
+      glow.addColorStop(0.38, color + "12");
+      glow.addColorStop(1, color + "00");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
+  }
+  ctx.lineCap = "round";
+  for (let pass = 0; pass < 3; pass++) {
+    ctx.save();
+    ctx.lineWidth = pass === 0 ? 13 : pass === 1 ? 4 : 1.7;
+    ctx.globalAlpha = pass === 0 ? 0.1 : pass === 1 ? 0.35 : 0.9;
+    for (let i = 0; i < (colors.length || 100); i++) {
+      const n = colors.length || 100,
+        a = point(i / n),
+        b = point((i + 0.92) / n);
+      ctx.strokeStyle = colors.length
+        ? colors[i] === "#000000"
+          ? "#263220"
+          : boosted(colors[i])
+        : "#3c5033";
+      ctx.beginPath();
+      ctx.moveTo(...a);
+      ctx.lineTo(...b);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.strokeStyle = "#b1c49b26";
+  ctx.lineWidth = 0.6;
+  for (const [x, y] of [
+    [w * 0.13, h * 0.81],
+    [w * 0.85, h * 0.79],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y);
+    ctx.lineTo(x + 4, y);
+    ctx.moveTo(x, y - 4);
+    ctx.lineTo(x, y + 4);
+    ctx.stroke();
+  }
+  const fade = ctx.createLinearGradient(0, 0, 0, h * 0.45);
+  fade.addColorStop(0, "#132018b0");
+  fade.addColorStop(1, "#13201800");
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, w, h * 0.45);
+}
+function drawHistory() {
+  const c = canvasContext($("history-canvas"));
+  if (!c) return;
+  const { ctx, w, h } = c;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "#80916822";
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 4; i++) {
+    const y = 8 + ((h - 16) * i) / 3;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+  const now = performance.now(),
+    points = history.filter(([, v]) => v !== null);
+  if (!points.length) return;
+  ctx.beginPath();
+  let started = false,
+    previous = null;
+  for (const [t, value] of history) {
+    if (value === null) {
+      started = false;
+      previous = null;
+      continue;
+    }
+    const x = w * (1 - (now - t) / 20000),
+      y = h - 8 - ((value + 60) / 60) * (h - 16);
+    if (!started || (previous !== null && t - previous > 800)) {
+      ctx.moveTo(x, y);
+      started = true;
+    } else ctx.lineTo(x, y);
+    previous = t;
+  }
+  ctx.strokeStyle = "#d9f879";
+  ctx.lineWidth = 1.7;
+  ctx.stroke();
+}
+
+document
+  .querySelector(".diagnostics")
+  .addEventListener("toggle", () => render());
+setView();
+connect();

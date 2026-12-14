@@ -1,0 +1,2 @@
+# Optional browser studio. The Pi engine keeps its existing environment.
+aiohttp==3.14.5

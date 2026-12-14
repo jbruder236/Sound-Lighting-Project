@@ -27,6 +27,24 @@ Adding another span? See the [dual-strip setup](docs/second-strip.md).
 
 ## Light it up
 
+### New: a browser lighting studio
+
+A visual alternative to the TUI: a live room study, atmosphere palettes,
+sound-reactive effects, a block-by-block color workshop, and signal diagnostics.
+One persistent backend keeps every Chrome window in sync and stays running
+when they close. The existing light engine and audio services keep their jobs.
+
+```sh
+python3 tools/install_web.py --host rpi4
+# Open Sound Lighting Studio, or visit http://127.0.0.1:8765
+```
+
+[Explore the web studio, demo mode, and architecture →](docs/web-studio.md)
+
+![Sound Lighting Studio with simulated output](docs/images/web-studio.png)
+
+### The terminal dashboard
+
 An Omarchy app for the whole room.
 Press **SUPER+SPACE**, search **Sound Lighting**, and open it. Palettes, saved color combos, brightness and warm/cool sliders,
 a separate color-picker window, and live sound/connection health follow your Pi.

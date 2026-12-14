@@ -1,5 +1,8 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-web/
+node_modules/
+test-results/
 *.log
 .lgd-nfy*

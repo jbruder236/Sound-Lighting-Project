@@ -1,5 +1,18 @@
 # Version notes
 
+## Experimental · feature/aurora-web-studio
+
+- Add a standalone browser lighting studio: an architectural live preview,
+  visual atmosphere palettes, live intensity controls, four sound effects,
+  a draft-first color-combo workshop, and separate signal diagnostics.
+- Share one persistent SSH backend across browser windows, with acknowledged
+  writes, conflict detection, bounded live updates, and no offline replay.
+- Include a hardware-free persistent demo, responsive layouts, and a separate
+  Chrome launcher/systemd user service. The existing TUI and Pi engine remain
+  independently runnable; installation does not restart the lights or audio.
+- Validate the HTTP/WebSocket contract and Chromium workflows, including
+  multi-window edits, stale drafts, blackout, persistence, and reconnection.
+
 ## 1.2.0-dev · explicit modes and compact timing
 
 - Support strip 1 alone on its existing GPIO18 PWM connection, with a persistent

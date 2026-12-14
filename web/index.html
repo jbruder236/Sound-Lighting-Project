@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#121411" />
+    <title>Sound Lighting · Studio</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to controls</a>
+    <aside class="sidebar">
+      <a class="brand" href="#studio" aria-label="Sound Lighting home"
+        ><img src="/favicon.svg" alt="" width="38" height="38" /><span
+          >SOUND<br />LIGHTING</span
+        ></a
+      >
+      <div class="sidebar-label">YOUR SPACE</div>
+      <nav aria-label="Main navigation">
+        <a href="#studio" class="nav-link active" data-view="studio"
+          ><span data-icon="studio"></span><span>Studio</span
+          ><span class="nav-number">01</span></a
+        >
+        <a href="#library" class="nav-link" data-view="library"
+          ><span data-icon="palette"></span><span>Color library</span
+          ><span class="nav-number">02</span></a
+        >
+        <a href="#signal" class="nav-link" data-view="signal"
+          ><span data-icon="signal"></span><span>Signal & health</span
+          ><span class="nav-number">03</span></a
+        >
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="device-orbit" aria-hidden="true"><span></span><i></i></div>
+        <span class="eyebrow">CONNECTED SPACE</span>
+        <h3>The garage</h3>
+        <p id="hardware-label">Strip 1 · 100 LED groups</p>
+        <div class="device-detail">
+          <span class="status-dot" id="device-dot"></span
+          ><span id="device-status">Finding your Pi</span>
+        </div>
+        <div class="sidebar-foot">
+          <span>Made for the atmosphere.</span
+          ><button
+            class="icon-button"
+            id="help-open"
+            aria-label="About this studio"
+          >
+            ?
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="breadcrumb">
+          YOUR SPACE <span>/</span> <strong>THE GARAGE</strong>
+        </div>
+        <div class="topbar-status">
+          <span class="demo-badge" id="demo-badge" hidden>DEMO</span
+          ><span
+            class="viewers"
+            id="viewers"
+            title="Browser views sharing this backend"
+            >1 view</span
+          ><span class="connection-pill" id="connection-pill"
+            ><i class="status-dot"></i><span>Connecting</span></span
+          >
+        </div>
+      </header>
+      <main id="main" tabindex="-1">
+        <div id="connection-banner" class="notice" role="status" hidden></div>
+
+        <section class="view" id="view-studio" aria-labelledby="studio-heading">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">
+                <span class="tiny-line"></span> THE LIGHTING STUDIO
+              </div>
+              <h1 id="studio-heading">
+                A little light.<br /><span>A whole different feeling.</span>
+              </h1>
+            </div>
+            <p>
+              Find your color. Follow the music.<br />Make the space your own.
+            </p>
+          </div>
+          <div class="studio-grid">
+            <article class="room-card">
+              <div class="room-title">
+                <div>
+                  <div class="eyebrow" id="room-kicker">AMBIENT PALETTE</div>
+                  <h2 id="room-name">Your atmosphere</h2>
+                  <p id="room-description">Light, with a little life in it.</p>
+                </div>
+                <span class="live-label" id="preview-badge"
+                  ><i class="status-dot"></i> WAITING</span
+                >
+              </div>
+              <canvas
+                id="room-canvas"
+                aria-label="Illustrative room illuminated by the LED command colors"
+                role="img"
+              ></canvas>
+              <div class="room-caption">
+                <span
+                  ><i class="small-cross">+</i> THE GARAGE
+                  <span class="room-caption-muted">/ LIGHT STUDY 01</span></span
+                ><span id="render-rate">— FPS</span>
+              </div>
+              <div class="strip-footer">
+                <div class="strip-heading">
+                  <span
+                    >THE STRIP
+                    <span id="strip-count">100 addressable groups</span></span
+                  ><button class="text-button" id="inspect-strip">
+                    Inspect output <span>↗</span>
+                  </button>
+                </div>
+                <div
+                  id="mini-strip"
+                  class="mini-strip"
+                  aria-label="Live strip commands"
+                ></div>
+                <p id="preview-note">
+                  Waiting for live output. Room geometry is illustrative.
+                </p>
+              </div>
+            </article>
+            <aside class="master-card panel">
+              <div class="card-heading">
+                <span class="eyebrow">MASTER CONTROL</span
+                ><span data-icon="sun"></span>
+              </div>
+              <h2>Set the intensity.</h2>
+              <p>A soft glow or a room full of color.</p>
+              <div class="brightness-value">
+                <output id="brightness-value" for="brightness">—</output
+                ><span>%</span
+                ><span class="brightness-caption" id="brightness-caption"
+                  >BRIGHTNESS</span
+                >
+              </div>
+              <label class="sr-only" for="brightness">Brightness</label
+              ><input
+                id="brightness"
+                class="range brightness-range"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="70"
+                data-setting="brightness"
+                disabled
+              />
+              <div class="range-labels">
+                <span>Subtle</span><span>Brilliant</span>
+              </div>
+              <div class="intensity-presets" aria-label="Brightness presets">
+                <button data-brightness="20" data-control>20%</button
+                ><button data-brightness="50" data-control>50%</button
+                ><button data-brightness="80" data-control>80%</button
+                ><button data-brightness="100" data-control>100%</button>
+              </div>
+              <div class="master-bottom">
+                <div>
+                  <span class="status-dot" id="save-dot"></span
+                  ><span id="save-state" role="status"
+                    >Connecting to studio</span
+                  >
+                </div>
+                <button class="text-button" data-brightness="0" data-control>
+                  <span data-icon="power"></span> Blackout
+                </button>
+              </div>
+            </aside>
+          </div>
+
+          <div class="mode-row">
+            <div>
+              <h2>Give the room a rhythm.</h2>
+              <p>Two ways to make it yours.</p>
+            </div>
+            <div class="mode-switch" aria-label="Lighting mode">
+              <button data-mode="idle" data-control aria-pressed="true">
+                <span data-icon="sun"></span
+                ><span>Ambient<small>Always in the mood</small></span></button
+              ><button data-mode="sound" data-control aria-pressed="false">
+                <span data-icon="wave"></span
+                ><span>Sound<small>Let the music lead</small></span>
+              </button>
+            </div>
+          </div>
+
+          <div id="ambient-controls">
+            <div class="section-heading">
+              <div>
+                <span class="eyebrow">PICK AN ATMOSPHERE</span>
+                <h2>Color changes everything.</h2>
+              </div>
+              <a class="text-button" href="#library"
+                >Explore the library <span>↗</span></a
+              >
+            </div>
+            <div
+              class="palette-grid studio-palettes"
+              id="studio-palettes"
+            ></div>
+            <div class="custom-controls panel" id="custom-controls" hidden>
+              <div>
+                <span class="eyebrow">YOUR SIGNATURE COLOR</span>
+                <h3>A shade all your own.</h3>
+              </div>
+              <form id="custom-form" class="color-form">
+                <label class="color-well"
+                  ><span class="sr-only">Pick custom color</span
+                  ><input
+                    type="color"
+                    id="custom-picker"
+                    value="#ff9646"
+                    data-control /></label
+                ><label class="sr-only" for="custom-hex">Custom hex color</label
+                ><input
+                  id="custom-hex"
+                  type="text"
+                  value="#ff9646"
+                  pattern="#[0-9a-fA-F]{6}"
+                  maxlength="7"
+                  spellcheck="false"
+                  required
+                  data-control
+                /><button class="primary-button" type="submit" data-control>
+                  Apply color <span>↗</span>
+                </button>
+              </form>
+            </div>
+            <div class="custom-controls panel" id="white-controls" hidden>
+              <div>
+                <span class="eyebrow">WHITE BALANCE</span>
+                <h3>From golden to crisp.</h3>
+                <p>An RGB tint, tuned by feel.</p>
+              </div>
+              <div class="white-slider">
+                <label for="white"
+                  >Warmth <output id="white-value">50</output></label
+                ><input
+                  class="range white-range"
+                  type="range"
+                  min="0"
+                  max="100"
+                  id="white"
+                  data-setting="white"
+                  data-control
+                />
+                <div class="range-labels">
+                  <span>Warm amber</span><span>Cool daylight</span>
+                </div>
+              </div>
+            </div>
+            <div class="selected-combo panel" id="selected-combo" hidden>
+              <div>
+                <span class="eyebrow">REPEATING COLOR COMBO</span>
+                <h3 id="selected-combo-name"></h3>
+              </div>
+              <button class="secondary-button" id="edit-selected" data-control>
+                Edit pattern <span>↗</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="sound-controls" hidden>
+            <div class="section-heading">
+              <div>
+                <span class="eyebrow">FOLLOW THE FREQUENCIES</span>
+                <h2>Choose how the music moves.</h2>
+              </div>
+              <a class="text-button" href="#signal"
+                >See the signal <span>↗</span></a
+              >
+            </div>
+            <div class="effect-grid" id="effect-grid"></div>
+            <div class="sound-lower">
+              <div class="panel band-panel">
+                <div class="card-heading">
+                  <span class="eyebrow">AUDIO COLOR SIGNATURE</span
+                  ><span class="muted" id="audio-state">Waiting for audio</span>
+                </div>
+                <div class="band-meters" id="studio-bands"></div>
+                <p>Six frequency bands. One ever-changing atmosphere.</p>
+              </div>
+              <div class="panel effect-detail">
+                <span class="eyebrow" id="effect-detail-label"
+                  >FLOW / SMOOTH COLOR</span
+                >
+                <h3 id="effect-detail-title">Let the colors breathe.</h3>
+                <p id="effect-detail-description"></p>
+                <div id="punch-control" hidden>
+                  <label for="punch"
+                    >Intensity <output id="punch-value">50</output></label
+                  ><input
+                    id="punch"
+                    class="range"
+                    type="range"
+                    min="0"
+                    max="100"
+                    data-setting="punch"
+                    data-control
+                  />
+                  <div class="range-labels">
+                    <span>Gentle</span><span>Vivid</span>
+                  </div>
+                </div>
+                <div id="sections-control" hidden>
+                  <label for="sections_hz"
+                    >Sample rate
+                    <output id="sections_hz-value">10 Hz</output></label
+                  ><input
+                    id="sections_hz"
+                    class="range"
+                    type="range"
+                    min="5"
+                    max="60"
+                    data-setting="sections_hz"
+                    data-control
+                  />
+                  <div class="range-labels">
+                    <span>Slow drift · 5 Hz</span
+                    ><span>Fast motion · 60 Hz</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section
+          class="view"
+          id="view-library"
+          aria-labelledby="library-heading"
+          hidden
+        >
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">
+                <span class="tiny-line"></span> THE COLOR LIBRARY
+              </div>
+              <h1 id="library-heading">
+                Collect a feeling.<br /><span>Paint it in light.</span>
+              </h1>
+            </div>
+            <p>
+              A palette for every kind of evening.<br />Or make something
+              entirely yours.
+            </p>
+          </div>
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">THE ORIGINAL COLLECTION</span>
+              <h2>Ready to set the scene.</h2>
+            </div>
+            <span class="muted">Selecting a palette turns on Ambient</span>
+          </div>
+          <div
+            class="palette-grid library-palettes"
+            id="library-palettes"
+          ></div>
+          <div class="section-heading combos-heading">
+            <div>
+              <span class="eyebrow">MADE BY YOU</span>
+              <h2>Color, on repeat.</h2>
+              <p>Build patterns. Give every block a place.</p>
+            </div>
+            <button class="primary-button" id="new-combo" data-control>
+              <span>+</span> Create a combo
+            </button>
+          </div>
+          <div class="combo-grid" id="combo-grid"></div>
+        </section>
+
+        <section
+          class="view"
+          id="view-signal"
+          aria-labelledby="signal-heading"
+          hidden
+        >
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">
+                <span class="tiny-line"></span> BEHIND THE ATMOSPHERE
+              </div>
+              <h1 id="signal-heading">
+                From sound.<br /><span>All the way to light.</span>
+              </h1>
+            </div>
+            <p>
+              Your signal, at a glance.<br />Real readings from the whole
+              journey.
+            </p>
+          </div>
+          <div class="signal-path" id="signal-path"></div>
+          <div class="signal-grid">
+            <article class="panel spectrum-panel">
+              <div class="card-heading">
+                <div>
+                  <span class="eyebrow">FREQUENCY SPECTRUM</span>
+                  <h2>The shape of your sound.</h2>
+                </div>
+                <span class="live-label" id="spectrum-state">WAITING</span>
+              </div>
+              <div class="spectrum-bars" id="signal-bands"></div>
+              <p id="spectrum-reason" class="muted"></p>
+            </article>
+            <article class="panel signal-level">
+              <span class="eyebrow">SIGNAL LEVEL</span>
+              <div class="db-value">
+                <span id="rms-value">—</span><small>dBFS</small>
+              </div>
+              <canvas
+                id="history-canvas"
+                aria-label="Recent audio signal level, from minus 60 to zero dBFS"
+                role="img"
+              ></canvas>
+              <div class="range-labels">
+                <span>20 seconds ago</span><span>Now</span>
+              </div>
+              <p>
+                Absolute audio level. Light brightness stays independent of
+                speaker volume.
+              </p>
+            </article>
+          </div>
+          <div class="signal-grid">
+            <article class="panel timing-panel">
+              <div class="card-heading">
+                <span class="eyebrow">TIMING / MILLISECONDS</span
+                ><span class="muted">10-second averages</span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Journey</th>
+                    <th scope="col">Now</th>
+                    <th scope="col">Average</th>
+                  </tr>
+                </thead>
+                <tbody id="timing-rows"></tbody>
+              </table>
+              <p>
+                Processing and transport readings, not sound-to-light latency.
+              </p>
+            </article>
+            <article class="panel hardware-panel">
+              <span class="eyebrow">THE INSTALLATION</span>
+              <h2>One strip. Endless possibilities.</h2>
+              <dl id="hardware-details"></dl>
+            </article>
+          </div>
+          <details class="panel diagnostics">
+            <summary>
+              <span>Connection details</span
+              ><span class="muted">Raw evidence & troubleshooting</span>
+            </summary>
+            <div id="connection-details"></div>
+            <pre id="raw-status"></pre>
+          </details>
+        </section>
+        <footer class="page-footer">
+          <span><span class="footer-mark">✳</span> SOUND LIGHTING STUDIO</span
+          ><span>One space. Always in sync.</span>
+        </footer>
+      </main>
+    </div>
+
+    <dialog id="combo-dialog" aria-labelledby="combo-title">
+      <form id="combo-form">
+        <div class="dialog-header">
+          <div>
+            <span class="eyebrow">THE PATTERN WORKSHOP</span>
+            <h2 id="combo-title">Make something yours.</h2>
+          </div>
+          <button
+            type="button"
+            class="icon-button"
+            data-close="combo-dialog"
+            aria-label="Close pattern editor"
+          >
+            ×
+          </button>
+        </div>
+        <div class="dialog-body">
+          <label for="combo-name">Give it a name</label
+          ><input
+            id="combo-name"
+            type="text"
+            maxlength="40"
+            required
+            placeholder="A little midnight magic"
+            autocomplete="off"
+          />
+          <div class="draft-preview">
+            <div class="card-heading">
+              <span class="eyebrow">DESIGN PREVIEW</span
+              ><span class="muted" id="draft-count">100 groups</span>
+            </div>
+            <div id="draft-strip" class="block-grid"></div>
+            <p id="draft-note"></p>
+          </div>
+          <div class="run-heading">
+            <span>COLORS & BLOCK SIZES</span><span>ORDER YOUR PALETTE</span>
+          </div>
+          <div id="color-runs"></div>
+          <div class="editor-tools">
+            <button type="button" class="secondary-button" id="add-color">
+              + Add color</button
+            ><label for="all-blocks"
+              >Set all sizes
+              <input
+                id="all-blocks"
+                type="number"
+                value="10"
+                min="1"
+                max="2000" /></label
+            ><button type="button" class="text-button" id="set-all">
+              Set all
+            </button>
+          </div>
+          <p class="form-error" id="combo-error" role="alert" hidden></p>
+        </div>
+        <div class="dialog-footer">
+          <p>
+            Repeats from the first block.<br />Saved to your Pi when applied.
+          </p>
+          <div>
+            <button
+              type="button"
+              class="secondary-button"
+              data-close="combo-dialog"
+            >
+              Cancel</button
+            ><button
+              class="primary-button"
+              id="save-combo"
+              type="submit"
+              data-control
+            >
+              Save & apply <span>↗</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="strip-dialog" aria-labelledby="strip-title">
+      <div class="dialog-header">
+        <div>
+          <span class="eyebrow">EVERY ADDRESSABLE GROUP</span>
+          <h2 id="strip-title">A closer look at the light.</h2>
+        </div>
+        <button
+          class="icon-button"
+          data-close="strip-dialog"
+          aria-label="Close output inspector"
+        >
+          ×
+        </button>
+      </div>
+      <div class="dialog-body">
+        <div id="full-strip" class="block-grid"></div>
+        <p id="full-strip-note"></p>
+        <p class="muted">
+          Read left to right, then down. Each cell is one addressable group. ×
+          means off. Display colors are boosted for readability; these are LED
+          commands, not measured light.
+        </p>
+      </div>
+    </dialog>
+    <dialog id="help-dialog" aria-labelledby="help-title">
+      <div class="dialog-header">
+        <div>
+          <span class="eyebrow">SOUND LIGHTING STUDIO</span>
+          <h2 id="help-title">Your room, in good hands.</h2>
+        </div>
+        <button
+          class="icon-button"
+          data-close="help-dialog"
+          aria-label="Close studio information"
+        >
+          ×
+        </button>
+      </div>
+      <div class="dialog-body help-body">
+        <p>
+          <strong>One studio. Any number of windows.</strong> Changes are shared
+          live. Close the browser and the light engine keeps running. Your
+          settings and color combos are saved on the Pi.
+        </p>
+        <p>
+          <strong>Ambient</strong> is the engine’s Standby mode: it holds your
+          atmosphere without listening to audio. <strong>Sound</strong> follows
+          the existing audio feed and dims during silence.
+        </p>
+        <p>
+          <strong>The room is an illustration.</strong> Its colors follow the
+          strip’s output commands. The block inspector shows every group, with
+          brightness boosted on screen for readability.
+        </p>
+        <p>
+          <strong>Make it yours.</strong> Use the Color library to pick a
+          palette or build a repeating combo. A combo stays a draft until you
+          save it.
+        </p>
+        <p>
+          <strong>Designed for a keyboard, too.</strong> Tab through controls,
+          use arrow keys on sliders, and Escape to close a dialog. Reduced
+          motion follows your system preference.
+        </p>
+        <p class="muted">
+          If the Pi disconnects, controls pause and reconnect automatically.
+          Unsent changes are discarded. Demo mode is separate and never touches
+          your hardware.
+        </p>
+      </div>
+    </dialog>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </body>
+</html>

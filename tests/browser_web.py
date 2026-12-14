@@ -1,0 +1,159 @@
+"""Opt-in Chromium acceptance checks. Launches its own temporary demo server.
+
+    .venv-web/bin/pip install playwright
+    .venv-web/bin/python -m playwright install chromium
+    .venv-web/bin/python tests/browser_web.py
+
+No real hardware settings are read or written. Screenshots go to test-results/.
+"""
+import asyncio
+from pathlib import Path
+import socket
+import sys
+import tempfile
+
+from playwright.async_api import async_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+async def main():
+    with tempfile.TemporaryDirectory() as folder:
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = sock.getsockname()[1]
+        command = [sys.executable, str(ROOT / 'tools/web_server.py'), '--demo', '--port', str(port),
+                   '--demo-state', str(Path(folder) / 'demo.json')]
+        server = await asyncio.create_subprocess_exec(*command, stdout=asyncio.subprocess.DEVNULL)
+        results = ROOT / 'test-results'
+        results.mkdir(exist_ok=True)
+        errors = []
+        try:
+            async with async_playwright() as p:
+                browser = await p.chromium.launch()
+                context = await browser.new_context(viewport={'width': 1440, 'height': 1080})
+                first, second = await context.new_page(), await context.new_page()
+                for page in (first, second):
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                url = f'http://127.0.0.1:{port}'
+                for attempt in range(50):
+                    try:
+                        await first.goto(url)
+                        break
+                    except Exception:
+                        if attempt == 49:
+                            raise
+                        await asyncio.sleep(.1)
+                await second.goto(url)
+                await expect(first.locator('#brightness')).to_be_enabled()
+                await expect(second.locator('#viewers')).to_have_text('2 views in sync')
+                await first.screenshot(path=results / 'studio-desktop.png', full_page=True)
+                await first.locator('[data-brightness="50"]').click()
+                await expect(second.locator('#brightness-value')).to_have_text('50')
+                await second.locator('#brightness').focus()
+                await second.keyboard.press('ArrowRight')
+                await expect(first.locator('#brightness-value')).to_have_text('51')
+                await first.locator('[data-mode="sound"]').click()
+                await expect(second.locator('#sound-controls')).to_be_visible()
+                await first.locator('[data-effect="sections"]').click()
+                await expect(second.locator('#sections-control')).to_be_visible()
+                await first.locator('#sections_hz').fill('42')
+                await first.locator('#sections_hz').dispatch_event('change')
+                await expect(second.locator('#sections_hz-value')).to_have_text('42 Hz')
+                await first.screenshot(path=results / 'studio-sound.png', full_page=True)
+                await first.locator('.nav-link[data-view="signal"]').click()
+                await expect(first.locator('#view-signal')).to_be_visible()
+                await expect(first.locator('#rms-value')).not_to_have_text('—')
+                await first.screenshot(path=results / 'studio-signal.png', full_page=True)
+
+                await first.locator('.nav-link[data-view="library"]').click()
+                await first.locator('[data-palette="workshop"]').click()
+                await expect(first.locator('#white-controls')).to_be_visible()
+                await first.locator('#white').fill('18')
+                await first.locator('#white').dispatch_event('change')
+                await expect(second.locator('#white-value')).to_have_text('18')
+                await first.locator('.nav-link[data-view="library"]').click()
+                await first.locator('[data-palette="custom"]').click()
+                await expect(first.locator('#custom-controls')).to_be_visible()
+                await first.locator('#custom-hex').fill('#bc34ef')
+                await first.locator('#custom-form button').click()
+                await expect(second.locator('#custom-hex')).to_have_value('#bc34ef')
+
+                await first.locator('.nav-link[data-view="library"]').click()
+                await first.screenshot(path=results / 'studio-library.png', full_page=True)
+                await first.locator('#new-combo').click()
+                await first.locator('#combo-name').fill('Midnight <glow>')
+                await first.locator('[data-run-blocks]').first.fill('3')
+                await first.locator('[data-run-hex]').nth(1).fill('#000000')
+                await first.locator('#add-color').click()
+                await expect(first.locator('#color-runs .color-run')).to_have_count(3)
+                await first.locator('[aria-label="Move color 3 up"]').click()
+                await first.locator('[aria-label="Remove color 2"]').click()
+                await expect(first.locator('#color-runs .color-run')).to_have_count(2)
+                await expect(first.locator('#draft-strip > span')).to_have_count(100)
+                await first.screenshot(path=results / 'studio-combo.png', full_page=True)
+                await first.locator('#save-combo').click()
+                await expect(first.locator('#combo-dialog')).not_to_be_visible()
+                await expect(second.locator('#room-name')).to_have_text('Midnight <glow>')
+                await expect(first.locator('#combo-grid h3').last).to_have_text('Midnight <glow>')
+
+                # Cancel leaves both persisted settings and output untouched.
+                await first.locator('[data-edit-combo="3"]').click()
+                await first.locator('#combo-name').fill('Discard me')
+                await first.keyboard.press('Escape')
+                await expect(first.locator('#combo-dialog')).not_to_be_visible()
+                await expect(second.locator('#room-name')).to_have_text('Midnight <glow>')
+
+                # A stale editor must not silently overwrite a different window.
+                await first.locator('[data-edit-combo="3"]').click()
+                await second.locator('.nav-link[data-view="library"]').click()
+                await second.locator('[data-edit-combo="3"]').click()
+                await second.locator('#combo-name').fill('Updated elsewhere')
+                await second.locator('#save-combo').click()
+                await expect(second.locator('#combo-dialog')).not_to_be_visible()
+                await first.locator('#combo-name').fill('Stale draft')
+                await first.locator('#save-combo').click()
+                await expect(first.locator('#combo-error')).to_contain_text('library changed')
+                await first.keyboard.press('Escape')
+
+                for width in (390, 768, 1024):
+                    await first.set_viewport_size({'width': width, 'height': 844})
+                    for view in ('studio', 'library', 'signal'):
+                        await first.locator(f'.nav-link[data-view="{view}"]').click()
+                        assert not await first.evaluate('document.documentElement.scrollWidth > innerWidth'), (width, view)
+                        if width == 390:
+                            await first.screenshot(path=results / f'studio-mobile-{view}.png', full_page=True)
+                await first.set_viewport_size({'width': 1440, 'height': 1080})
+                await first.locator('.nav-link[data-view="studio"]').click()
+                await first.locator('[data-brightness="0"]').click()
+                await expect(second.locator('#brightness-value')).to_have_text('0')
+                await first.locator('#inspect-strip').click()
+                await expect(first.locator('#full-strip > span.off')).to_have_count(100)
+                await first.keyboard.press('Escape')
+
+                # Closing every tab leaves persisted state and the service alive.
+                await first.close()
+                await second.close()
+                reopened = await context.new_page()
+                reopened.on('pageerror', lambda error: errors.append(str(error)))
+                await reopened.goto(url)
+                await expect(reopened.locator('#brightness-value')).to_have_text('0')
+                await expect(reopened.locator('#room-name')).to_have_text('Updated elsewhere')
+                server.terminate()
+                await asyncio.wait_for(server.wait(), 12)
+                await expect(reopened.locator('#brightness')).to_be_disabled(timeout=10000)
+                await expect(reopened.locator('#connection-banner')).to_contain_text('Connecting to your studio')
+                server = await asyncio.create_subprocess_exec(*command, stdout=asyncio.subprocess.DEVNULL)
+                await expect(reopened.locator('#brightness')).to_be_enabled(timeout=10000)
+                await expect(reopened.locator('#brightness-value')).to_have_text('0')
+                assert not errors, errors
+                await browser.close()
+            print('PASS: two-view sync, sliders, effects, colors, patterns, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
+        finally:
+            if server.returncode is None:
+                server.terminate()
+                await asyncio.wait_for(server.wait(), 12)
+
+
+if __name__ == '__main__':
+    asyncio.run(main())
