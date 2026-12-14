@@ -6,7 +6,7 @@ import time
 
 from dashboard_data import Backend, Settings, atomic_json
 from colors import white_rgb
-from sequences import sequence_colors
+from sequences import SequenceMotion, sequence_colors
 
 
 class DemoBackend(Backend):
@@ -19,6 +19,7 @@ class DemoBackend(Backend):
         if not self.config.exists():
             atomic_json(self.config, asdict(Settings(scene='aurora', brightness=178)))
         self.started = time.monotonic()
+        self.motion = SequenceMotion(self.started)
 
     @property
     def connection_text(self):
@@ -26,11 +27,14 @@ class DemoBackend(Backend):
 
     def status(self):
         s = self.settings()
-        t = time.monotonic() - self.started
+        now = time.monotonic()
+        t = now - self.started
         bands = [.15 + .7 * (math.sin(t * (.7 + i * .13) + i) * .5 + .5) ** 2 for i in range(6)]
         colors = []
+        offset = self.motion.update(now, s.selected_combo,
+                                    s.sequence_speed if s.scene == 'sequence' and s.behavior == 'idle' else 0.)
         if s.scene == 'sequence' and s.behavior == 'idle':
-            colors = sequence_colors(s.selected_combo, 100)
+            colors = sequence_colors(s.selected_combo, 100, offset=offset)
         for i in range(0 if colors else 100):
             p = i / 99
             if s.behavior == 'sound':
@@ -55,6 +59,7 @@ class DemoBackend(Backend):
                     control_connected=True, blocks_per_strip=100, strip_count=1,
                     output_gpios=[18], strip_preview=colors, scene=s.scene,
                     behavior=s.behavior, frequency_style=s.frequency_style,
+                    sequence_speed=s.sequence_speed, sequence_offset=offset,
                     brightness_percent=round(s.brightness / 255 * 100),
                     effect_active=sound, mode='sound' if sound else 'idle',
                     rms=.04 + bands[0] * .1 if sound else 0,

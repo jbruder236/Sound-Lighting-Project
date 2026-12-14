@@ -17,7 +17,7 @@ from settings import VERSION, SCENES, Settings, SettingsWatcher, atomic_json, re
 
 from spectrum import SpectrumReader, HUES
 from colors import white_rgb
-from sequences import DEFAULT_COMBOS, sequence_pixels
+from sequences import DEFAULT_COMBOS, SequenceMotion, sequence_pixels
 from punch import Punch, smooth_pixels
 from warble import Warble
 from sections import Sections
@@ -71,11 +71,11 @@ class LightState:
 
 
 def frame(count, elapsed, state, scene='rainbow', color='#ff9646', white=50, spectrum=None,
-          combo=DEFAULT_COMBOS[0], blocks_per_strip=None):
+          combo=DEFAULT_COMBOS[0], blocks_per_strip=None, sequence_offset=0):
     """Keep the approved saturated palette; crossfade only motion and glow."""
     if scene == 'sequence':
         blocks = blocks_per_strip or count
-        return sequence_pixels(combo, blocks, math.ceil(count / blocks), state.gain)[:count]
+        return sequence_pixels(combo, blocks, math.ceil(count / blocks), state.gain, sequence_offset)[:count]
     if scene == 'workshop':
         level = (1 - .28 * (1 - state.envelope) * state.mix) * state.gain
         return [tuple(round(c * level) for c in white_rgb(white))] * count
@@ -303,6 +303,7 @@ def main():
         punch = Punch(start)
         warble = Warble()
         sections = Sections(start, args.count, initial.sections_hz)
+        sequence_motion = SequenceMotion(start)
         config = initial
         next_settings = next_status = start
         last_render = start
@@ -342,17 +343,24 @@ def main():
                                    and features and features['rms'] >= config.threshold
                                    and max(features['bands']) > 0 and not section_mode)
             render_scene = 'spectrum' if spectral_active else config.scene
+            sequence_active = not fast and config.scene == 'sequence'
+            sequence_offset = sequence_motion.update(now, config.selected_combo,
+                                                     config.sequence_speed if sequence_active else 0.)
+            marching = sequence_active and config.sequence_speed > 0
             if strip is not None:
                 pixels = (sections.frame(pixel_count, args.count, state.gain) if section_mode else
                           punch.frame(pixel_count, features, state.gain)
                           if fast and features and state.mode != 'idle' else
                           frame(pixel_count, now - start, state, render_scene,
                                 config.color, config.white, features,
-                                config.selected_combo, args.count))
+                                config.selected_combo, args.count, sequence_offset))
                 if fast and features and state.mode != 'idle' and config.frequency_style == 'warble':
                     pixels = warble.frame(pixels, args.count)
                 desired = np.array(pixels, dtype=float)
-                previous_pixels = smooth_pixels(previous_pixels, desired, dt,
+                # Whole-block marching must retain its colors, including black
+                # gaps. The ambient RGB low-pass would smear a short pattern.
+                # Master brightness still uses the normal fade below.
+                previous_pixels = desired if marching else smooth_pixels(previous_pixels, desired, dt,
                     fast=bool(fast and features and state.mode != 'idle'), quiet=state.mode == 'quiet')
                 # Normalize after RGB smoothing so color transitions and music
                 # volume cannot multiply down the user's brightness setting.
@@ -382,6 +390,8 @@ def main():
                         'color_delta': config.color_delta,
                         'sections_hz': config.sections_hz,
                         'combo': config.combo,
+                        'sequence_speed': config.sequence_speed,
+                        'sequence_offset': sequence_offset,
                         'render_hz': render_rate.hz(now),
                         'render_fft_hz': spectrum_reader.applied.hz(now),
                         'spectrum_active': spectral_active,

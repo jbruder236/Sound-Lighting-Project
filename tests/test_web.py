@@ -75,6 +75,23 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(fresh.status()['strip_preview']), 100)
         self.assertEqual(set(fresh.status()['strip_preview']), {'#000000'})
 
+    async def test_preset_and_scroll_speed_are_persistent_shared_state(self):
+        snapshot = await self.state()
+        preset = snapshot['combo_presets'][0]
+        self.assertEqual(preset['id'], 'neon-ants')
+        self.assertEqual(preset['combo']['colors'], [
+            {'color': '#540d6e', 'leds': 1}, {'color': '#3bceac', 'leds': 1},
+            {'color': '#ee4266', 'leds': 1}])
+        original = snapshot['settings']['combos']
+        response = await self.patch({'combos': original + [preset['combo']], 'combo': 'Neon ants',
+                                     'scene': 'sequence', 'sequence_speed': 2.75})
+        self.assertEqual(response.status, 200)
+        fresh = DemoBackend(self.backend.config)
+        self.assertEqual(fresh.settings().sequence_speed, 2.75)
+        self.assertEqual((await self.state())['settings']['combos'][:-1], original)
+        self.assertEqual((await self.patch({'sequence_speed': 0})).status, 200)
+        self.assertEqual((await self.state())['settings']['sequence_speed'], 0)
+
     async def test_two_views_receive_one_shared_acknowledged_change(self):
         first = await self.client.ws_connect('/api/live')
         second = await self.client.ws_connect('/api/live')
@@ -133,6 +150,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         for changes in ({'brightness': -1}, {'brightness': True}, {'brightness': 256},
                         {'scene': 'missing'}, {'scene': []}, {'color': '<script>'},
                         {'sections_hz': 4}, {'frequency_style': 'bogus'},
+                        {'sequence_speed': 12.1}, {'sequence_speed': True},
                         {'combos': []}, {'command': 'shutdown'}):
             self.assertEqual((await self.patch(changes)).status, 400, changes)
             self.assertEqual(self.backend.config.read_text(), before)

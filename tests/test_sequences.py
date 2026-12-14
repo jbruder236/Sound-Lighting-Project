@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'RpiLightStripCodes'))
-from sequences import ColorCombo, ColorRun, sequence_colors, sequence_pixels
+from sequences import ColorCombo, ColorRun, NEON_ANTS, SequenceMotion, sequence_colors, sequence_pixels
 from settings import Settings, saved_settings
 from addy_bluetooth import LightState, frame, output_preview
 
@@ -37,6 +37,43 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(sequence_pixels(combo, 5), [(255, 255, 255), (0, 0, 0), (0, 0, 0), (255, 255, 255), (0, 0, 0)])
         combo = ColorCombo('Long', (ColorRun('#abcdef', 2000), ColorRun('#ff0000', 1)))
         self.assertEqual(sequence_colors(combo, 100), ['#abcdef'] * 100)
+
+    def test_marching_preset_preserves_exact_colors_and_wraps_the_pattern(self):
+        self.assertEqual([(r.color, r.leds) for r in NEON_ANTS.colors],
+                         [('#540d6e', 1), ('#3bceac', 1), ('#ee4266', 1)])
+        colors = [run.color for run in NEON_ANTS.colors]
+        for offset in range(7):
+            expected = [colors[(i - offset) % 3] for i in range(100)]
+            # 100 isn't divisible by three: rotating a cropped strip creates a seam.
+            self.assertEqual(sequence_colors(NEON_ANTS, 100, 2, offset), expected * 2)
+            pixels = frame(200, 100, LightState(0), 'sequence', combo=NEON_ANTS,
+                           blocks_per_strip=100, sequence_offset=offset)
+            self.assertEqual(output_preview(pixels, 255), expected * 2)
+        dark = ColorCombo('Dark ants', (ColorRun('#ffffff', 1), ColorRun('#000000', 2)))
+        self.assertEqual(sequence_colors(dark, 5, offset=1),
+                         ['#000000', '#ffffff', '#000000', '#000000', '#ffffff'])
+
+    def test_speed_changes_pause_resume_and_long_gaps_preserve_phase(self):
+        motion = SequenceMotion(0)
+        self.assertEqual(motion.update(0, NEON_ANTS, 1), 0)
+        self.assertEqual(motion.update(.75, NEON_ANTS, 2), 0)
+        self.assertAlmostEqual(motion.phase, .75)
+        self.assertEqual(motion.update(1, NEON_ANTS, 0), 1)
+        self.assertAlmostEqual(motion.phase, 1.25)
+        self.assertEqual(motion.update(3600, NEON_ANTS, 4), 1)
+        self.assertAlmostEqual(motion.phase, 1.25)
+        self.assertEqual(motion.update(3600.5, NEON_ANTS, 4), 0)
+        self.assertAlmostEqual(motion.phase, .25)
+        self.assertEqual(motion.update(3601, self.combo, 0), 0)
+
+    def test_scroll_speed_validation_and_legacy_default(self):
+        self.assertEqual(saved_settings('{"scene":"sequence"}').sequence_speed, 0)
+        for speed in (0, .25, 1.5, 12):
+            settings = Settings.parse({'sequence_speed': speed})
+            self.assertEqual(saved_settings(json.dumps(asdict(settings))).sequence_speed, speed)
+        for speed in (-.1, 12.1, True, '3', None, float('nan'), float('inf')):
+            with self.subTest(speed=speed), self.assertRaises(ValueError):
+                Settings.parse({'sequence_speed': speed})
 
     def test_settings_defaults_legacy_roundtrip_and_name_normalization(self):
         self.assertEqual(saved_settings('{"color":"#123456"}').color, '#123456')

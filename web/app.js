@@ -430,11 +430,17 @@ function updateRange(id, value, suffix = "") {
     "--fill",
     `${((Number(el.value) - Number(el.min)) / (Number(el.max) - Number(el.min))) * 100}%`,
   );
-  $(id + "-value").textContent = el.value + suffix;
+  $(id + "-value").textContent =
+    id === "sequence_speed" ? speedLabel(el.value) : el.value + suffix;
   el.setAttribute(
     "aria-valuetext",
-    `${el.value}${id === "brightness" ? " percent" : suffix}`,
+    id === "sequence_speed"
+      ? speedLabel(el.value)
+      : `${el.value}${id === "brightness" ? " percent" : suffix}`,
   );
+}
+function speedLabel(value) {
+  return Number(value) === 0 ? "Still" : `${Number(value)} groups/s`;
 }
 function render() {
   const s = state?.settings,
@@ -500,6 +506,7 @@ function render() {
     updateRange("white", s.white);
     updateRange("punch", s.punch);
     updateRange("sections_hz", s.sections_hz, " Hz");
+    updateRange("sequence_speed", s.sequence_speed ?? 0);
     $("brightness-caption").textContent =
       s.brightness === 0 ? "LIGHTS OFF" : "BRIGHTNESS";
     for (const el of $$("[data-brightness]"))
@@ -568,20 +575,90 @@ function renderMiniStrip(colors) {
 }
 function renderCombos() {
   const s = state.settings;
-  const signature = JSON.stringify([s.combos, s.combo, s.scene, s.behavior]);
+  const signature = JSON.stringify([
+    s.combos,
+    s.combo,
+    s.scene,
+    s.behavior,
+    state.combo_presets,
+  ]);
   if (signature === combosSignature) return;
   combosSignature = signature;
-  $("combo-grid").innerHTML = s.combos
-    .map((combo, index) => {
-      const colors = patternColors(combo, 40);
-      const selected =
-        s.scene === "sequence" &&
-        s.combo === combo.name &&
-        s.behavior === "idle";
-      return `<article class="combo-card ${selected ? "selected" : ""}"><div class="combo-preview" aria-hidden="true">${colors.map((c) => `<span style="background:${boosted(c)}"></span>`).join("")}</div><div class="combo-info"><h3>${escapeHTML(combo.name)}</h3><p>${combo.colors.length} colors · ${combo.colors.reduce((a, c) => a + c.leds, 0)} groups per repeat</p><div class="combo-actions"><button class="secondary-button" data-apply-combo="${index}" data-control aria-label="Apply ${escapeHTML(combo.name)}">${selected ? "✓ Applied" : "Apply combo"}</button><button class="text-button" data-edit-combo="${index}" data-control aria-label="Edit ${escapeHTML(combo.name)}">Edit pattern ↗</button></div></div></article>`;
+  const presetCards = (state.combo_presets || [])
+    .map((preset) => {
+      const colors = patternColors(preset.combo, 40);
+      return `<article class="combo-card preset-card"><div class="combo-preview" aria-hidden="true">${colors.map((c) => `<span style="background:${boosted(c)}"></span>`).join("")}</div><div class="combo-info"><span class="eyebrow">PRESET / MARCHING COLOR</span><h3>${escapeHTML(preset.combo.name)}</h3><p>Purple · mint · pink. One group each, on the move.</p><div class="combo-actions"><button class="secondary-button" data-apply-preset="${escapeHTML(preset.id)}" data-control>Start marching ↗</button><span class="muted">${preset.speed} groups/s</span></div></div></article>`;
     })
     .join("");
+  $("combo-grid").innerHTML =
+    presetCards +
+    s.combos
+      .map((combo, index) => {
+        const colors = patternColors(combo, 40);
+        const selected =
+          s.scene === "sequence" &&
+          s.combo === combo.name &&
+          s.behavior === "idle";
+        return `<article class="combo-card ${selected ? "selected" : ""}"><div class="combo-preview" aria-hidden="true">${colors.map((c) => `<span style="background:${boosted(c)}"></span>`).join("")}</div><div class="combo-info"><h3>${escapeHTML(combo.name)}</h3><p>${combo.colors.length} colors · ${combo.colors.reduce((a, c) => a + c.leds, 0)} groups per repeat</p><div class="combo-actions"><button class="secondary-button" data-apply-combo="${index}" data-control aria-label="Apply ${escapeHTML(combo.name)}">${selected ? "✓ Applied" : "Apply combo"}</button><button class="text-button" data-edit-combo="${index}" data-control aria-label="Edit ${escapeHTML(combo.name)}">Edit pattern ↗</button></div></div></article>`;
+      })
+      .join("");
   renderControls();
+}
+async function applyPreset(id) {
+  const preset = state.combo_presets?.find((p) => p.id === id);
+  if (!preset || !canControl()) return;
+  const original = structuredClone(state.settings.combos);
+  const combos = structuredClone(original);
+  let combo = combos.find(
+    (c) =>
+      (c.name === preset.combo.name ||
+        c.name.startsWith(preset.combo.name + " ")) &&
+      JSON.stringify(c.colors) === JSON.stringify(preset.combo.colors),
+  );
+  if (!combo) {
+    if (combos.length >= 32) {
+      showToast(
+        "The library is full. Edit a saved combo to use these colors.",
+        true,
+      );
+      return;
+    }
+    combo = structuredClone(preset.combo);
+    let suffix = 2;
+    while (
+      combos.some((c) => c.name.toLowerCase() === combo.name.toLowerCase())
+    )
+      combo.name = `${preset.combo.name} ${suffix++}`;
+    combos.push(combo);
+  }
+  const changes = {
+    combos,
+    combo: combo.name,
+    scene: "sequence",
+    behavior: "idle",
+    color_source: "palette",
+    sequence_speed: preset.speed,
+  };
+  const expected = Object.fromEntries(
+    Object.keys(changes).map((key) => [
+      key,
+      key === "combos" ? original : state.settings[key],
+    ]),
+  );
+  try {
+    await writeChanges(
+      changes,
+      expected,
+      "Neon ants is marching. Adjust its speed in Studio.",
+    );
+    location.hash = "studio";
+    setTimeout(
+      () => $("selected-combo").scrollIntoView({ block: "center" }),
+      100,
+    );
+  } catch (error) {
+    showToast(error.message, true);
+  }
 }
 function renderSignal(live, d) {
   const receiving = live && d.spectrum === "receiving";
@@ -788,6 +865,9 @@ document.addEventListener("click", (event) => {
     queueChanges({
       brightness: Math.round((Number(button.dataset.brightness) * 255) / 100),
     });
+  if (button.dataset.sequenceSpeed !== undefined)
+    queueChanges({ sequence_speed: Number(button.dataset.sequenceSpeed) });
+  if (button.dataset.applyPreset) applyPreset(button.dataset.applyPreset);
   if (button.dataset.mode)
     queueChanges(
       button.dataset.mode === "sound"
@@ -883,7 +963,7 @@ $("custom-form").addEventListener("submit", (event) => {
   editing.delete("custom");
 });
 
-function patternColors(combo, count) {
+function patternColors(combo, count, offset = 0) {
   const pattern = combo.colors.flatMap((c) =>
     Array(clamp(Number(c.leds) || 1, 1, 2000)).fill(
       validColor(c.color) ? c.color : "#000000",
@@ -891,7 +971,11 @@ function patternColors(combo, count) {
   );
   return Array.from(
     { length: count },
-    (_, i) => pattern[i % pattern.length] || "#000000",
+    (_, i) =>
+      pattern[
+        (((i - Math.floor(offset)) % pattern.length) + pattern.length) %
+          pattern.length
+      ] || "#000000",
   );
 }
 function blockMarkup(colors) {
@@ -929,7 +1013,18 @@ function openCombo(index = null) {
           ],
         }
       : structuredClone(s.combos[index]);
-  draft = { index, combo, original: structuredClone(s.combos) };
+  draft = {
+    index,
+    combo,
+    original: structuredClone(s.combos),
+    speed: s.sequence_speed ?? 0,
+    originalSpeed: s.sequence_speed ?? 0,
+    phase: 0,
+    lastFrame: performance.now(),
+    lastOffset: -1,
+  };
+  $("combo-speed").value = draft.speed;
+  renderDraftSpeed();
   $("combo-name").value = combo.name;
   $("combo-title").textContent =
     index === null ? "Make something yours." : "A little fine-tuning.";
@@ -952,7 +1047,9 @@ function renderRuns() {
 }
 function renderDraft() {
   const n = layout().blocks;
-  $("draft-strip").innerHTML = blockMarkup(patternColors(draft.combo, n));
+  $("draft-strip").innerHTML = blockMarkup(
+    patternColors(draft.combo, n, draft.phase),
+  );
   const cycle = draft.combo.colors.reduce(
     (sum, c) => sum + (Number(c.leds) || 1),
     0,
@@ -960,8 +1057,36 @@ function renderDraft() {
   $("draft-count").textContent =
     `Strip 1 · ${n} groups${layout().known ? "" : " (assumed)"}`;
   $("draft-note").textContent =
-    `${cycle} groups per cycle. ${cycle > n ? "Only the first " + n + " groups fit on the strip." : `Repeats ${numeric(n / cycle, 1)} times across the strip.`} This is a draft; your lights have not changed.`;
+    `${cycle} groups per cycle. ${cycle > n ? "Only part of the cycle fits on the strip at once." : `Repeats ${numeric(n / cycle, 1)} times across the strip.`} This is a draft; your lights have not changed.`;
 }
+function renderDraftSpeed() {
+  $("combo-speed-value").textContent = speedLabel(draft.speed);
+  $("combo-speed").style.setProperty("--fill", `${(draft.speed / 12) * 100}%`);
+  $("combo-speed").setAttribute("aria-valuetext", speedLabel(draft.speed));
+}
+$("combo-speed").addEventListener("input", () => {
+  draft.speed = Number($("combo-speed").value);
+  draft.lastFrame = performance.now();
+  renderDraftSpeed();
+});
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+setInterval(() => {
+  if (!draft || !$("combo-dialog").open) return;
+  const now = performance.now(),
+    dt = (now - draft.lastFrame) / 1000;
+  draft.lastFrame = now;
+  if (document.hidden || reducedMotion.matches || draft.speed === 0) return;
+  const cycle = draft.combo.colors.reduce(
+    (sum, c) => sum + (Number(c.leds) || 1),
+    0,
+  );
+  draft.phase = (draft.phase + dt * draft.speed) % cycle;
+  const offset = Math.floor(draft.phase);
+  if (offset !== draft.lastOffset) {
+    draft.lastOffset = offset;
+    renderDraft();
+  }
+}, 33);
 $("color-runs").addEventListener("input", (event) => {
   const row = event.target.closest("[data-index]");
   if (!row) return;
@@ -1043,11 +1168,16 @@ $("combo-form").addEventListener("submit", async (event) => {
     scene: "sequence",
     behavior: "idle",
     color_source: "palette",
+    sequence_speed: draft.speed,
   };
   const expected = Object.fromEntries(
     Object.keys(changes).map((key) => [
       key,
-      key === "combos" ? draft.original : state.settings[key],
+      key === "combos"
+        ? draft.original
+        : key === "sequence_speed"
+          ? draft.originalSpeed
+          : state.settings[key],
     ]),
   );
   try {
@@ -1059,7 +1189,7 @@ $("combo-form").addEventListener("submit", async (event) => {
     $("combo-dialog").close();
   } catch (e) {
     error.textContent = e.message.includes("another window")
-      ? "The combo library changed while you were editing. Your draft is still here. Copy any changes you need, then reopen the editor to use the latest library."
+      ? "The combo library changed, or its scroll speed was adjusted in another window. Your draft is still here. Copy any changes you need, then reopen the editor to use the latest settings."
       : e.message;
     error.hidden = false;
   }

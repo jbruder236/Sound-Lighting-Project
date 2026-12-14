@@ -268,6 +268,36 @@
               <button class="secondary-button" id="edit-selected" data-control>
                 Edit pattern <span>↗</span>
               </button>
+              <div class="combo-motion">
+                <label for="sequence_speed"
+                  >Scroll speed
+                  <output id="sequence_speed-value">Still</output></label
+                >
+                <input
+                  id="sequence_speed"
+                  class="range"
+                  type="range"
+                  min="0"
+                  max="12"
+                  step="0.25"
+                  value="0"
+                  data-setting="sequence_speed"
+                  data-control
+                />
+                <div class="range-labels">
+                  <span>Still</span><span>Marching ants · 12 groups/s</span>
+                </div>
+                <div class="motion-footer">
+                  <p>Each color steps toward the end of the strip.</p>
+                  <button
+                    class="text-button"
+                    data-sequence-speed="0"
+                    data-control
+                  >
+                    Pause motion
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -507,6 +537,26 @@
             </div>
             <div id="draft-strip" class="block-grid"></div>
             <p id="draft-note"></p>
+          </div>
+          <div class="draft-motion">
+            <label for="combo-speed"
+              >Scroll speed <output id="combo-speed-value">Still</output></label
+            >
+            <input
+              id="combo-speed"
+              class="range"
+              type="range"
+              min="0"
+              max="12"
+              step="0.25"
+              value="0"
+            />
+            <div class="range-labels">
+              <span>Still</span><span>Marching ants · 12 groups/s</span>
+            </div>
+            <p>
+              Preview the movement here. Save & apply starts it on the strip.
+            </p>
           </div>
           <div class="run-heading">
             <span>COLORS & BLOCK SIZES</span><span>ORDER YOUR PALETTE</span>

@@ -15,6 +15,7 @@ from aiohttp import web
 from remote_backend import RemoteBackend
 from timing_stats import TimingStats
 from web_demo import DemoBackend
+from sequences import NEON_ANTS, MAX_SEQUENCE_SPEED
 
 ASSETS = Path(__file__).resolve().parents[1] / 'web'
 STUDIO = web.AppKey('studio', object)
@@ -50,6 +51,8 @@ class Studio:
                     status=status, timings=self.timings.rows(), clients=len(self.clients),
                     demo=bool(getattr(self.backend, 'demo', False)),
                     readonly=self.backend.readonly,
+                    combo_presets=[{'id': 'neon-ants', 'combo': plain(asdict(NEON_ANTS)), 'speed': 3}],
+                    max_sequence_speed=MAX_SEQUENCE_SPEED,
                     controls=bool(self.backend.controls_available and settings is not None),
                     host=getattr(self.backend, 'host', 'Pi'),
                     connection=self.backend.connection_text, error=problem)

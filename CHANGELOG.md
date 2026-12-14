@@ -2,6 +2,10 @@
 
 ## Experimental · feature/aurora-web-studio
 
+- Add the Neon ants preset: one group each of `#540d6e`, `#3bceac`, and
+  `#ee4266`, with persistent 0–12 groups/s scrolling, pause/resume without
+  phase jumps, and a moving draft preview. Keep whole-group colors crisp and
+  wrap the repeating pattern correctly at the end of a 100-group strip.
 - Add a standalone browser lighting studio: an architectural live preview,
   visual atmosphere palettes, live intensity controls, four sound effects,
   a draft-first color-combo workshop, and separate signal diagnostics.

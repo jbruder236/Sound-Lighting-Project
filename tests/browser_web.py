@@ -116,6 +116,47 @@ async def main():
                 await expect(first.locator('#combo-error')).to_contain_text('library changed')
                 await first.keyboard.press('Escape')
 
+                # Exact screenshot colors become a reusable marching preset.
+                await first.locator('[data-apply-preset="neon-ants"]').click()
+                await expect(second.locator('#room-name')).to_have_text('Neon ants')
+                await expect(first.locator('#sequence_speed-value')).to_have_text('3 groups/s')
+                saved = await (await first.request.get(url + '/api/state')).json()
+                library_size = len(saved['settings']['combos'])
+                assert saved['settings']['combos'][-1]['colors'] == [
+                    {'color': '#540d6e', 'leds': 1}, {'color': '#3bceac', 'leds': 1},
+                    {'color': '#ee4266', 'leds': 1}]
+                await first.locator('#sequence_speed').fill('1.25')
+                await first.locator('#sequence_speed').dispatch_event('change')
+                await expect(second.locator('#sequence_speed-value')).to_have_text('1.25 groups/s')
+                first_color = await first.locator('#mini-strip > span').first.get_attribute('style')
+                await first.wait_for_function("previous => document.querySelector('#mini-strip > span').getAttribute('style') !== previous", arg=first_color)
+                await first.locator('[data-sequence-speed="0"]').click()
+                await expect(second.locator('#sequence_speed-value')).to_have_text('Still')
+
+                # Editor motion stays a draft; cancellation leaves the strip paused.
+                await first.locator('#edit-selected').click()
+                await first.locator('#combo-speed').fill('4.5')
+                await expect(first.locator('#combo-speed-value')).to_have_text('4.5 groups/s')
+                draft_color = await first.locator('#draft-strip > span').first.get_attribute('title')
+                await first.wait_for_function("previous => document.querySelector('#draft-strip > span').title !== previous", arg=draft_color)
+                saved = await (await first.request.get(url + '/api/state')).json()
+                assert saved['settings']['sequence_speed'] == 0
+                await first.set_viewport_size({'width':390,'height':844})
+                assert not await first.locator('#combo-dialog').evaluate('el => el.scrollWidth > el.clientWidth')
+                await first.screenshot(path=results / 'studio-marching-editor.png')
+                await first.keyboard.press('Escape')
+                await expect(second.locator('#sequence_speed-value')).to_have_text('Still')
+                await first.locator('#edit-selected').click()
+                await first.locator('#combo-speed').fill('2.5')
+                await first.locator('#save-combo').click()
+                await expect(first.locator('#combo-dialog')).not_to_be_visible()
+                await expect(second.locator('#sequence_speed-value')).to_have_text('2.5 groups/s')
+                await first.locator('.nav-link[data-view="library"]').click()
+                await first.locator('[data-apply-preset="neon-ants"]').click()
+                await expect(second.locator('#sequence_speed-value')).to_have_text('3 groups/s')
+                saved = await (await first.request.get(url + '/api/state')).json()
+                assert len(saved['settings']['combos']) == library_size
+
                 for width in (390, 768, 1024):
                     await first.set_viewport_size({'width': width, 'height': 844})
                     for view in ('studio', 'library', 'signal'):
@@ -138,7 +179,8 @@ async def main():
                 reopened.on('pageerror', lambda error: errors.append(str(error)))
                 await reopened.goto(url)
                 await expect(reopened.locator('#brightness-value')).to_have_text('0')
-                await expect(reopened.locator('#room-name')).to_have_text('Updated elsewhere')
+                await expect(reopened.locator('#room-name')).to_have_text('Neon ants')
+                await expect(reopened.locator('#sequence_speed-value')).to_have_text('3 groups/s')
                 server.terminate()
                 await asyncio.wait_for(server.wait(), 12)
                 await expect(reopened.locator('#brightness')).to_be_disabled(timeout=10000)
@@ -148,7 +190,7 @@ async def main():
                 await expect(reopened.locator('#brightness-value')).to_have_text('0')
                 assert not errors, errors
                 await browser.close()
-            print('PASS: two-view sync, sliders, effects, colors, patterns, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
+            print('PASS: two-view sync, sliders, effects, colors, patterns, marching preset/speed/pause/drafts, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
         finally:
             if server.returncode is None:
                 server.terminate()

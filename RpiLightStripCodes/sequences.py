@@ -1,10 +1,11 @@
 """Saved color runs and their exact addressable-block layout, shared with the UI."""
 from dataclasses import dataclass
-from itertools import cycle, islice
+import math
 
 MAX_COLORS = 32
 MAX_COMBOS = 32
 MAX_BLOCKS = 2000
+MAX_SEQUENCE_SPEED = 12
 
 
 def hex_color(value):
@@ -52,14 +53,37 @@ DEFAULT_COMBOS = (
     ColorCombo('RGB blocks', (ColorRun('#ff0000', 5), ColorRun('#00ff00', 5), ColorRun('#0000ff', 5))),
 )
 
+NEON_ANTS = ColorCombo('Neon ants', (
+    ColorRun('#540d6e', 1), ColorRun('#3bceac', 1), ColorRun('#ee4266', 1),
+))
 
-def sequence_colors(combo, blocks_per_strip, strip_count=1):
-    """Repeat in order, truncate at the end, and restart at block 1 on each strip."""
-    pattern = (run.color for run in combo.colors for _ in range(run.leds))
-    strip = list(islice(cycle(pattern), blocks_per_strip))
+
+class SequenceMotion:
+    """Integrate speed without jumping phase when the speed changes or pauses."""
+    def __init__(self, now):
+        self.last = now
+        self.phase = self.speed = 0.
+        self.colors = None
+
+    def update(self, now, combo, speed):
+        if combo.colors != self.colors:
+            self.phase = 0.
+            self.colors = combo.colors
+        else:
+            period = sum(run.leds for run in combo.colors)
+            self.phase = (self.phase + max(0., now - self.last) * self.speed) % period
+        self.last, self.speed = now, speed
+        return math.floor(self.phase)
+
+
+def sequence_colors(combo, blocks_per_strip, strip_count=1, offset=0):
+    """Shift the repeating pattern, not the truncated strip; each strip restarts."""
+    pattern = [run.color for run in combo.colors for _ in range(run.leds)]
+    offset = math.floor(offset) % len(pattern)
+    strip = [pattern[(i - offset) % len(pattern)] for i in range(blocks_per_strip)]
     return strip * strip_count
 
 
-def sequence_pixels(combo, blocks_per_strip, strip_count=1, gain=1.):
+def sequence_pixels(combo, blocks_per_strip, strip_count=1, gain=1., offset=0):
     return [tuple(round(int(color[i:i+2], 16) * gain) for i in (1, 3, 5))
-            for color in sequence_colors(combo, blocks_per_strip, strip_count)]
+            for color in sequence_colors(combo, blocks_per_strip, strip_count, offset)]

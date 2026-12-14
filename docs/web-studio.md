@@ -78,6 +78,29 @@ group appears in the draft preview. Editing does not affect the lights until
 **Save & apply**; Cancel and Escape leave the saved library unchanged. A stale
 draft cannot overwrite a library edited in another studio window.
 
+**Neon ants** is a selectable preset in **Color library → Color, on repeat**:
+deep purple `#540d6e`, mint `#3bceac`, and pink `#ee4266`, one addressable group
+each. **Start marching** saves a reusable copy and starts it at 3 groups/second.
+Existing combos and brightness are preserved.
+
+The **Scroll speed** slider in Studio and the pattern workshop ranges from
+**0 (Still) to 12 groups/second**, in quarter-group increments. Motion moves
+toward the end of the strip in crisp, whole-group steps. Zero pauses at the
+current position; changing speed or resuming does not reset the pattern.
+The workshop animates the draft before saving (unless reduced motion is enabled).
+The speed is shared by ambient color combos and saved with the other settings;
+it is not a separate speed per library entry. Older settings default to still.
+Live telemetry is sampled more slowly than the LEDs, so fast motion can appear
+different in the browser inspector.
+
+Scrolling needs the updated `sequences.py`, `settings.py`, and
+`addy_bluetooth.py` on the Pi, followed by a light-service restart. Restart
+`sound-lighting-web.service` to reload its settings schema and SSH agent, then
+refresh the browser. Use the existing single-strip startup override
+(`--outputs pwm --count 100`, GPIO18). Old clients should be reopened after
+updating their checkout. Before downgrading to code without scrolling, remove
+the `sequence_speed` field from the saved settings; older validators reject it.
+
 **Signal & health** separates audio analysis, Pi delivery, engine consumption,
 and output rendering. It includes six frequency meters, a 20-second absolute
 dBFS trace, current and 10-second timing averages, hardware information, and

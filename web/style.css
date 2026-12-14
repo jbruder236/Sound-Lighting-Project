@@ -2415,6 +2415,63 @@ dialog::backdrop {
   height: 1px;
   overflow: hidden;
 }
+.selected-combo {
+  flex-wrap: wrap;
+}
+.selected-combo > div:first-child {
+  flex: 1;
+}
+.combo-motion {
+  flex-basis: 100%;
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+.combo-motion label,
+.draft-motion label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #becbad;
+}
+.combo-motion output,
+.draft-motion output {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.motion-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+}
+.motion-footer p,
+.draft-motion p {
+  font-size: 10px;
+}
+.motion-footer .text-button {
+  font-size: 10px;
+}
+.draft-motion {
+  margin-top: 20px;
+  padding: 18px 20px;
+  background: #222c1b;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.draft-motion p {
+  margin-top: 12px;
+}
+.combo-card.preset-card {
+  border-color: #6b8050;
+  background: #222a1b;
+}
+.preset-card .eyebrow {
+  font-size: 8px;
+  display: block;
+  margin-bottom: 8px;
+  color: var(--accent);
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

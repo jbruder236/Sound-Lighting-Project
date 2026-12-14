@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 from sections import MIN_HZ, MAX_HZ, DEFAULT_HZ
-from sequences import ColorCombo, DEFAULT_COMBOS, MAX_COMBOS
+from sequences import ColorCombo, DEFAULT_COMBOS, MAX_COMBOS, MAX_SEQUENCE_SPEED
 
 VERSION = '1.2.0-dev'
 CONFIG_PATH = '/etc/sound-lighting.json'
@@ -29,6 +29,7 @@ class Settings:
     sections_hz: int = DEFAULT_HZ
     combos: tuple[ColorCombo, ...] = DEFAULT_COMBOS
     combo: str = DEFAULT_COMBOS[0].name
+    sequence_speed: float = 0.
 
     @property
     def selected_combo(self):
@@ -51,6 +52,9 @@ class Settings:
             raise ValueError('Each combo needs a unique name')
         if merged['combo'] not in names:
             raise ValueError('Choose a saved color combo')
+        speed = merged['sequence_speed']
+        if type(speed) not in (int, float) or not math.isfinite(speed) or not 0 <= speed <= MAX_SEQUENCE_SPEED:
+            raise ValueError(f'sequence_speed must be a finite number from 0 to {MAX_SEQUENCE_SPEED} groups per second')
         if merged['scene'] not in SCENES:
             raise ValueError('scene must be one of: ' + ', '.join(SCENES))
         if merged['scene'] == 'spectrum':
