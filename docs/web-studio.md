@@ -1,7 +1,7 @@
 # Sound Lighting Studio
 
-The studio shows the garage in charcoal and teal, with ambient palettes,
-sound-reactive effects and live diagnostics.
+Explore the garage in 3D, pick a palette or sound effect, and check the live
+delivery path between the laptop and the LEDs.
 
 ![Studio with explicitly simulated output](images/web-studio.png)
 
@@ -49,9 +49,9 @@ its own boot startup.
 
 ## The interface
 
-**Studio** stacks the garage panorama, brightness and mode controls on portrait
+**Studio** stacks the garage, brightness and mode controls on portrait
 monitors. Wider landscape windows put the mode controls beside the preview.
-The panorama follows the first output’s commands. Select **Inspect output**
+Both previews follow the first output’s commands. Select **Inspect output**
 to check individual groups. The preview boosts dim colors for visibility
 and clears the LED overlay when telemetry is unavailable.
 
@@ -107,15 +107,36 @@ the `sequence_speed` field from the saved settings; older validators reject it.
 **Signal & health** separates audio analysis, Pi delivery, engine consumption,
 and output rendering. It includes six frequency meters, a 20-second absolute
 dBFS trace, current and 10-second timing averages, hardware information, and
-expandable raw diagnostics. Rates and timings use the existing telemetry;
-missing readings stay unknown. These are not end-to-end latency measurements.
+expandable raw diagnostics. See [Timing the garage](latency.md) for how to
+interpret Pi receipt-to-render time, SSH round-trip p95 and the PipeWire
+output estimate. Missing measurements show a dash. In Sound, **Pin baseline**
+keeps a 10-second timing sample in this tab for a side-by-side comparison
+after a network or audio output change.
 
-The garage panorama is an AI reconstruction from installation video frames.
-The browser uses the image brightness to model reflected light on the framing,
-bike and workbench. Only the LED commands are live. Select **Full screen**
-for a larger view and click it or press Escape to return. When updating from
-the illustrated version, restart `sound-lighting-web.service` once so the
-server can serve `/garage.webp`.
+### Looking around the garage
+
+The default **3D** view has a modeled motorcycle, timber framing, tool chest,
+and slatted window. LED groups light the overhead beam and both drops.
+The six bars on the bench monitor follow the audio bands in Sound. The sunset
+and workshop lamps are scenery and stay visible during blackout.
+
+| Action | Pointer or touch | Keyboard with the scene focused |
+| --- | --- | --- |
+| Orbit | Drag | Arrow keys |
+| Roll | Shift-drag or twist with two fingers | Q / E |
+| Zoom | Pinch, use + / − or scroll over the focused scene | + / − |
+| Return to the starting view | Reset arrow | Home |
+| Leave full screen | Exit icon | Escape |
+
+**Photo** restores the installation panorama reconstructed from video frames.
+Photo uses image brightness to model reflected light. Click the full-screen
+photo or press Escape to return. The browser saves the choice of 3D or Photo
+locally and uses Photo if WebGL 2 is unavailable or its context is lost.
+Camera movements stay in the browser. They never change an LED command.
+
+After upgrading an earlier Studio, restart `sound-lighting-web.service` and
+refresh open windows to load the new asset routes. To upgrade the light path,
+see the [deployment notes](latency.md#deployment).
 
 The garage preview follows the first output reported by the Pi. The four
 approximate spans start at the bench (15%), cross the beam (49%), follow the
@@ -193,8 +214,12 @@ acknowledgement is reported as unconfirmed; inspect refreshed state before
 retrying. Instance IDs and monotonic snapshot sequences handle backend
 restarts and HTTP/WebSocket response ordering.
 
-The frontend lives in `web/`: plain semantic HTML, CSS, and one ES module.
-The panorama, palettes and effects use local WebP, Canvas, CSS and SVG assets.
+The frontend lives in `web/`. Local ES modules use a vendored copy of Three.js
+0.180.0 (MIT, see `web/vendor/three.LICENSE`). The two minified modules come
+from the npm package’s `build/` directory. No Node process or CDN is needed.
+The static workshop mesh and its light response are cached between camera
+moves. A small two-row texture carries the exact group order and a blurred
+copy for reflections. A slow client drops superseded snapshots.
 
 ## Validation
 
@@ -212,7 +237,7 @@ The panorama, palettes and effects use local WebP, Canvas, CSS and SVG assets.
 The HTTP/WebSocket tests cover persistence, multi-window synchronization,
 conflicting and independent edits, combo-library conflicts, offline/read-only
 rejection, malformed settings, body limits, request-origin protections, asset
-isolation, and bounded queues. Browser checks exercise all main workflows,
-cancel/conflict behavior, 390/768/1024-pixel layouts, all-block blackout, closing
+isolation, and bounded queues. Browser checks exercise camera motion and reset,
+WebGL loss and photo fallback, all main workflows, cancel/conflict behavior, 390/768/1024-pixel layouts, all-block blackout, closing
 and reopening views, and backend restart/reconnection. Browser screenshots are
 written to ignored `test-results/`.

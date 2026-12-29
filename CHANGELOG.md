@@ -2,6 +2,18 @@
 
 ## Experimental · feature/aurora-web-studio
 
+- Adapt the Pi playback target to observed jitter, bound queued sender age to
+  two FFT hops, and speed up color changes and brightness control. Blackout
+  now bypasses the master fade. Keep the existing single-output PWM options.
+- Let both capture and SSH finish cleaning up their subprocesses when the
+  publisher stops, even if one finishes before the other.
+- Report receipt-to-render time for the actual selected frame, 10-second
+  SSH p95, and the selected Garage sink’s PipeWire playback estimate. Pin
+  a timing sample in Signal to compare connections or speaker outputs.
+- Add a local Three.js garage with orbit, roll, zoom, a live strip, colored
+  reflections, and six audio bands on the workbench display. Keep the original
+  panorama as a selectable view and fallback on WebGL failure.
+
 - Add the Neon ants preset: one group each of `#540d6e`, `#3bceac`, and
   `#ee4266`, with persistent 0–12 groups/s scrolling, pause/resume without
   phase jumps, and a moving draft preview. Keep whole-group colors crisp and

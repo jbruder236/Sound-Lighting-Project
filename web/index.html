@@ -41,15 +41,29 @@
                 </div>
                 <div class="preview-tools">
                   <span id="preview-badge" class="live-label">WAITING</span>
-                  <span id="render-rate">— FPS</span>
+                  <span id="render-rate" title="LED engine frame rate, distinct from browser refresh">— FPS</span>
+                  <div id="camera-mode" role="group" aria-label="Garage view" hidden>
+                    <button id="spatial" type="button" aria-pressed="false">3D</button>
+                    <button id="photo" type="button" aria-pressed="true">Photo</button>
+                  </div>
                   <button type="button" id="expand-garage" hidden aria-label="Full screen"
-                    title="Full screen. Click the panorama or press Esc to exit"><span data-icon="expand"></span></button>
+                    title="Full screen. Press Esc to exit"><span data-icon="expand"></span></button>
                 </div>
               </div>
               <div class="garage" id="garage">
                 <img id="garage-photo" src="/garage.webp" alt="" width="2042" height="770" />
                 <canvas id="room-canvas" role="img"
                   aria-label="Garage strip running beside the window, along the overhead beam and down by the workbench"></canvas>
+                <canvas id="workshop" hidden tabindex="0" role="img" aria-label="Interactive 3D garage with LED strip preview"
+                  aria-describedby="orbit-help"></canvas>
+                <div class="orbit-tools" id="orbit-tools" hidden>
+                  <span id="orbit-hint" title="Shift-drag or twist with two fingers to roll"><span data-icon="orbit"></span>Drag to orbit</span>
+                  <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+                  <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+                  <button type="button" id="reset-camera" aria-label="Reset view" title="Reset view (Home)"><span data-icon="reset"></span></button>
+                  <button type="button" id="exit-camera" aria-label="Exit full screen" title="Exit full screen"><span data-icon="collapse"></span></button>
+                </div>
+                <span id="orbit-help" class="sr-only">Drag or use arrows to orbit. Shift-drag, twist with two fingers, or use Q and E to roll. Pinch or use plus and minus to zoom. Home resets the view.</span>
               </div>
               <div class="strip-footer">
                 <div id="mini-strip" class="mini-strip" aria-label="Live strip commands"></div>
@@ -340,14 +354,34 @@
                 </thead>
                 <tbody id="timing-rows"></tbody>
               </table>
-              <p>
-                Processing and transport readings, not sound-to-light latency.
-              </p>
+              <dl class="latency">
+                <dt>Pi receipt → render start</dt><dd id="render-age">—</dd>
+                <dt>SSH round trip · 10 s p95</dt><dd id="link-p95">—</dd>
+                <dt id="playback-route">PipeWire output</dt><dd id="playback-ms">—</dd>
+              </dl>
+              <p>The Pi timer follows the frame the engine uses. SSH includes the return trip.
+                PipeWire estimates playback delay on a separate path. These readings
+                cannot measure the gap between sound and light in the room.</p>
             </article>
             <article class="panel hardware-panel">
               <span class="eyebrow">THE INSTALLATION</span>
-              <h2>One strip. Endless possibilities.</h2>
+              <h2>Garage hardware</h2>
               <dl id="hardware-details"></dl>
+              <div class="timing-check">
+                <div class="card-heading">
+                  <span class="eyebrow" id="compare-title">Compare timing</span>
+                  <button id="pin-timing" type="button" class="text-button" disabled>Pin baseline</button>
+                </div>
+                <table aria-labelledby="compare-title">
+                  <thead><tr>
+                    <th scope="col">Measurement</th>
+                    <th scope="col">Last 10 s</th>
+                    <th scope="col">Pinned</th>
+                  </tr></thead>
+                  <tbody id="compare-rows"></tbody>
+                </table>
+                <p class="muted" id="compare-note"></p>
+              </div>
             </article>
           </div>
           <details class="panel diagnostics">
@@ -514,7 +548,7 @@
           the existing audio feed and dims during silence.
         </p>
         <p>
-          <strong>The garage is a reconstruction.</strong> Select the direction below the panorama to flip the preview on this device. The first location represents group 1. This leaves your lights unchanged. The layout and reflections are approximate. Colors follow the
+          <strong>The garage is a reconstruction.</strong> Drag the 3D room or use the arrow keys to look around. Shift-drag, twist with two fingers, or use Q and E to roll. Pinch or use + and − to zoom. Home resets the view. Photo restores the panorama. Select the direction below the scene to flip the preview on this device. The first location represents group 1. This leaves your lights unchanged. The layout and reflections are approximate. Colors follow the
           strip’s output commands. The block inspector shows every group, with
           brightness boosted on screen for readability.
         </p>

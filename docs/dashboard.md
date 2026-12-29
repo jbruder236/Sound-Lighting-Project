@@ -52,7 +52,7 @@ ranges, a strip preview, and a short explanation of what controls the output.
 The preview shows every one of the Pi’s smoothed RGB commands, with display
 intensity boosted so colors remain readable at low LED brightness. This affects
 only the screen; it is not a measurement of the physical LEDs. Swatches are approximate. Band
-telemetry is displayed over SSH at up to 20 Hz from the native 60 Hz analysis feed; the RGB preview updates at 5 Hz; narrow windows use horizontal
+telemetry is displayed over SSH at up to 20 Hz from the native 60 Hz analysis feed; the engine samples RGB commands at about 12 Hz in Sound; narrow windows use horizontal
 meters. Missing/stale data clears the visualization.
 
 ## Custom color combos
@@ -98,7 +98,7 @@ remain visibly marked. It shows commands sent to the LEDs, not measured light.
 An older Pi engine must be updated and restarted to provide the full preview.
 
 The music pane also shows **FFT → Pi → lights Hz**, measured from actual events
-over the last 10 seconds, plus render fps and the 100 ms playback buffer. Startup
+over the last 10 seconds, plus render fps and the adaptive playback target. Startup
 uses the elapsed window. The buffer smooths network bursts; it adds delay and
 does not remove the existing color blending. Outages show missing rates.
 
@@ -106,8 +106,8 @@ The custom scene uses the existing slow waves and gentle sound response. It hold
 the hue you picked; brightness still varies across the span. White (the `workshop` scene in the CLI) is the constant utility-light option in Standby.
 Its slider blends RGB tints, not calibrated Kelvin temperatures. The terminal
 swatch is an approximation of the LEDs. `sudo lights white 25` also selects White.
-The Pi checks saved settings every 100 ms and fades changes smoothly; network
-and control acknowledgement can add delay. The top strip shows what
+The Pi checks saved settings roughly every 33 ms at normal frame rates. Blackout
+bypasses the master fade. Network and control acknowledgement can add delay. The top strip shows what
 the engine has actually applied. Remote changes refresh the controls while keeping
 an active slider adjustment intact. Slider drags update live, with one acknowledged write in flight and only the newest
 values waiting. Release sends the final value; Escape restores the value from before

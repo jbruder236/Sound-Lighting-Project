@@ -13,6 +13,9 @@ const validColor = (s) => typeof s === "string" && /^#[\da-f]{6}$/i.test(s);
 const numeric = (x, digits = 1) =>
   Number.isFinite(x) ? x.toFixed(digits) : "—";
 const icons = {
+  orbit: '<ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="8"/><circle cx="20" cy="7" r="2" fill="currentColor"/>',
+  reset: '<path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/>',
+  collapse: '<path d="M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6"/>',
   expand: '<path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>',
   studio:
     '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -355,11 +358,12 @@ function queueChanges(changes, message = "") {
   Object.assign(pending, changes);
   pendingMessage = message;
   saveError = "";
-  clearTimeout(writeTimer);
-  writeTimer = setTimeout(flushChanges, 85);
+  // Throttle drags instead of waiting for an 85 ms pause between events.
+  if (!writeTimer && !writeBusy) writeTimer = setTimeout(flushChanges, 32);
   renderSaveState();
 }
 async function flushChanges() {
+  writeTimer = null;
   if (writeBusy || !Object.keys(pending).length) return;
   const changes = pending,
     message = pendingMessage;
@@ -371,7 +375,6 @@ async function flushChanges() {
     pending = {};
     showToast(error.message, true);
   }
-  if (Object.keys(pending).length) writeTimer = setTimeout(flushChanges, 60);
 }
 async function writeChanges(changes, expected = null, message = "") {
   if (!canControl())
@@ -418,6 +421,8 @@ async function writeChanges(changes, expected = null, message = "") {
   } finally {
     writeBusy = false;
     inFlight = {};
+    if (Object.keys(pending).length && !writeTimer)
+      writeTimer = setTimeout(flushChanges, 0);
     render();
   }
 }
@@ -447,7 +452,7 @@ function renderSaveState() {
 function layout() {
   const n = state?.status?.blocks_per_strip;
   const known = Number.isInteger(n) && n >= 1 && n <= 2000;
-  return { blocks: known ? n : 100, known }; // Only strip 1 is physically installed.
+  return { blocks: known ? n : 100, known };
 }
 function liveColors() {
   const data = state?.status;
@@ -522,7 +527,7 @@ function render() {
           ? "Engine unavailable"
           : "Reconnecting to Pi";
   $("hardware-label").textContent =
-    `Strip 1 · ${layout().blocks} LED groups${layout().known ? "" : " (assumed)"}`;
+    `Strip · ${layout().blocks} LED groups${layout().known ? "" : " (assumed)"}`;
   let notice = !connected
     ? "Connecting to your studio. Controls resume when live state returns; no changes are queued."
     : state?.error
@@ -725,6 +730,60 @@ async function applyPreset(id) {
     showToast(error.message, true);
   }
 }
+// Compare paths without generating a test sound, changing settings, or sending
+// another request. Sample each Pi status write once, independent of UI redraws.
+let timingWindow = [], timingStart = 0, timingSource = "", pinnedTiming = null;
+function sampleTiming(d, age, now) {
+  const source = [state?.instance, d.pid, d.publisher?.pid, d.playback?.route].join("/");
+  const last = timingWindow.at(-1);
+  if (!Number.isFinite(age) || !Number.isFinite(d.updated_at)) {
+    timingWindow = [];
+    return;
+  }
+  if (!last || source !== timingSource || now - last.time > 1500) {
+    timingWindow = [];
+    timingSource = source;
+    timingStart = now;
+  } else if (last.stamp === d.updated_at) return;
+  timingWindow.push({ time: now, stamp: d.updated_at, age });
+  while (timingWindow[0].time < now - 10000) timingWindow.shift();
+}
+
+function renderComparison(d, now) {
+  const samples = timingWindow.map((x) => x.age).sort((a, b) => a - b);
+  const recent = samples.length && now - timingWindow.at(-1).time <= 1500;
+  const ready = recent && now - timingStart >= 10000 && samples.length >= 20;
+  const ms = (v) => Number.isFinite(v) ? numeric(v) + " ms" : "—";
+  const percentile = (p) => ms(samples[Math.floor((samples.length - 1) * p)]);
+  const values = ready ? [
+    percentile(0.5), percentile(0.95),
+    ms(d.publisher?.fresh ? d.publisher.ssh_p95_ms : null),
+    numeric(d.render_fft_hz), ms(d.playback?.ms),
+  ] : [];
+  const labels = ["Pi wait · median", "Pi wait · p95", "SSH · p95", "Distinct FFT/s", "PipeWire"];
+  $("compare-rows").innerHTML = labels.map((label, i) =>
+    `<tr><th scope="row">${label}</th><td>${values[i] ?? "—"}</td><td>${pinnedTiming?.values[i] ?? "—"}</td></tr>`
+  ).join("");
+  const pin = $("pin-timing");
+  pin.disabled = !pinnedTiming && !ready;
+  pin.textContent = pinnedTiming ? "Clear baseline" : "Pin baseline";
+  const note = pinnedTiming ? `Pinned at ${pinnedTiming.time}${pinnedTiming.route ? " · " + pinnedTiming.route : ""}. ` : "";
+  $("compare-note").textContent = note + (!recent
+    ? "Select Sound with a live FFT feed to measure Pi wait."
+    : !ready
+      ? `Collecting samples · ${Math.min(10, Math.floor((now - timingStart) / 1000))} of 10 s`
+      : pinnedTiming
+        ? "Allow 10 s after changing your connection or speaker."
+        : "Pin these readings in this tab to compare Wi-Fi or speaker outputs.");
+  pin.onclick = () => {
+    pinnedTiming = pinnedTiming ? null : {
+      values, time: new Date().toLocaleTimeString(), route: d.playback?.route,
+    };
+    if (pinnedTiming) timingWindow = [];
+    renderComparison(d, performance.now());
+  };
+}
+
 function renderSignal(live, d) {
   const receiving = live && d.spectrum === "receiving";
   const sound = state?.settings?.behavior === "sound";
@@ -775,6 +834,10 @@ function renderSignal(live, d) {
     lastHistory = now;
   }
   history = history.filter(([t]) => now - t < 20000);
+  const age = sound && receiving && d.reaction_source === "spectrum" ? d.render_input_age_ms : null;
+  sampleTiming(d, age, now);
+  if (currentView !== "signal") return;
+  renderComparison(d, now);
   const p = d.publisher;
   const fft = p
     ? p.fresh
@@ -810,6 +873,12 @@ function renderSignal(live, d) {
         `<div class="path-node"><span class="eyebrow">${label}</span><div class="path-value"><strong>${numeric(value)}</strong><small>${unit}</small></div><p>${note}</p></div>`,
     )
     .join("");
+  $("render-age").textContent = Number.isFinite(age) ? `${numeric(age)} ms` : "—";
+  $("link-p95").textContent = connected && p?.fresh && Number.isFinite(p.ssh_p95_ms)
+    ? `${numeric(p.ssh_p95_ms)} ms` : "—";
+  const playback = connected && Number.isFinite(d.playback?.ms) ? d.playback : null;
+  $("playback-route").textContent = playback ? `PipeWire · ${playback.route}` : "PipeWire output";
+  $("playback-ms").textContent = playback ? `${numeric(playback.ms)} ms` : "—";
   $("timing-rows").innerHTML = (
     state?.timings || [
       ["FFT compute", null, null],
@@ -837,7 +906,7 @@ function renderSignal(live, d) {
       `${layout().blocks}${layout().known ? "" : " (assumed)"}`,
     ],
     ["Engine outputs", live ? outputs : "Unknown"],
-    ["Playback buffer", receiving ? `${d.spectrum_buffer_ms ?? "—"} ms` : "—"],
+    ["Buffer target", receiving ? `${d.spectrum_buffer_ms ?? "—"} ms` : "—"],
     ["SSH host", state?.demo ? "Simulation" : state?.host || "—"],
     [
       "Engine uptime",
@@ -849,26 +918,24 @@ function renderSignal(live, d) {
   $("hardware-details").innerHTML = rows
     .map(([key, value]) => `<dt>${key}</dt><dd>${escapeHTML(value)}</dd>`)
     .join("");
-  if (currentView === "signal") {
-    $("connection-details").replaceChildren();
-    const notes = [
-      state?.connection,
-      d.settings_error,
-      d.control_error && !d.control_connected ? d.control_error : "",
-      d.audio_graph?.error,
-      d.publisher?.problem,
-      d.strip_count > 1
-        ? "The engine reports multiple configured outputs. Only the installed strip 1 is shown in this studio."
-        : "",
-    ];
-    for (const note of notes.filter(Boolean)) {
-      const el = document.createElement("p");
-      el.textContent = note;
-      $("connection-details").append(el);
-    }
-    if (document.querySelector(".diagnostics").open)
-      $("raw-status").textContent = JSON.stringify(d, null, 2);
+  $("connection-details").replaceChildren();
+  const notes = [
+    state?.connection,
+    d.settings_error,
+    d.control_error && !d.control_connected ? d.control_error : "",
+    d.audio_graph?.error,
+    d.publisher?.problem,
+    d.strip_count > 1
+      ? "The engine reports multiple configured outputs. Only the first output is shown in this studio."
+      : "",
+  ];
+  for (const note of notes.filter(Boolean)) {
+    const el = document.createElement("p");
+    el.textContent = note;
+    $("connection-details").append(el);
   }
+  if (document.querySelector(".diagnostics").open)
+    $("raw-status").textContent = JSON.stringify(d, null, 2);
 }
 function duration(seconds) {
   const minutes = Math.floor(seconds / 60);
@@ -1064,7 +1131,7 @@ function renderInspector(colors) {
     lastInspector = key;
   }
   $("full-strip-note").textContent = colors.length
-    ? `Strip 1 · ${colors.length} groups · ${state?.demo ? "simulated" : "live"} output`
+    ? `Strip · ${colors.length} groups · ${state?.demo ? "simulated" : "live"} output`
     : "Live output unavailable. No cached output is shown.";
 }
 function openCombo(index = null) {
@@ -1126,7 +1193,7 @@ function renderDraft() {
     0,
   );
   $("draft-count").textContent =
-    `Strip 1 · ${n} groups${layout().known ? "" : " (assumed)"}`;
+    `Strip · ${n} groups${layout().known ? "" : " (assumed)"}`;
   $("draft-note").textContent =
     `${cycle} groups per cycle. ${cycle > n ? "Only part of the cycle fits on the strip at once." : `Repeats ${numeric(n / cycle, 1)} times across the strip.`} This is a draft; your lights have not changed.`;
 }
@@ -1280,20 +1347,24 @@ function canvasContext(canvas) {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   return { ctx, w: r.width, h: r.height };
 }
-function requestPaint() {
+let graphsDirty = true;
+function requestPaint(cameraOnly = false) {
+  if (cameraOnly !== true) graphsDirty = true;
   if (paintQueued || document.hidden) return;
   paintQueued = true;
   requestAnimationFrame(() => {
     paintQueued = false;
     if (currentView === "studio") {
       drawRoom();
-      if (!$("sound-controls").hidden) drawSurface();
+      if (graphsDirty && !document.fullscreenElement && !$("sound-controls").hidden) drawSurface();
+      graphsDirty = false;
     }
     if (currentView === "signal") drawHistory();
   });
 }
 const resizeObserver = new ResizeObserver(requestPaint);
 resizeObserver.observe($("room-canvas"));
+resizeObserver.observe($("workshop"));
 resizeObserver.observe($("history-canvas"));
 resizeObserver.observe($("surface"));
 // Approximate distances from the controller, projected onto the 2042 × 770
@@ -1323,7 +1394,7 @@ expandGarage.addEventListener("click", async () => {
   }
 });
 garage.addEventListener("click", () => {
-  if (document.fullscreenElement === garage) document.exitFullscreen();
+  if (!spatial && document.fullscreenElement === garage) document.exitFullscreen();
 });
 
 // Use the unlit panorama as a reflectance mask. Wood grain and bright
@@ -1407,7 +1478,64 @@ function illuminate(ctx, segments) {
   }
 }
 
+let workshop, spatial = false;
+const spatialCanvas = $("workshop");
+function selectCamera(use3D) {
+  spatial = !!(workshop && use3D);
+  garage.classList.toggle("spatial", spatial);
+  $("orbit-tools").hidden = spatialCanvas.hidden = !spatial;
+  $("spatial").setAttribute("aria-pressed", String(spatial));
+  $("photo").setAttribute("aria-pressed", String(!spatial));
+  $("room-canvas").setAttribute("aria-hidden", String(spatial));
+  if (!spatial) prepareGarage();
+  requestPaint();
+}
+function cameraFallback() {
+  workshop = null;
+  $("camera-mode").hidden = true;
+  selectCamera(false);
+}
+$("exit-camera").onclick = () => document.exitFullscreen();
+for (const id of ["spatial", "photo"]) {
+  $(id).onclick = () => {
+    selectCamera(id === "spatial");
+    try { localStorage.setItem("studio.camera", id); } catch { /* session only */ }
+  };
+}
+// Lighting controls and the original photo work even without WebGL or JS modules for 3D.
+async function loadGarage() {
+  try {
+    const { createGarage } = await import("./garage.js");
+    const context = spatialCanvas.getContext("webgl2", { antialias: false, alpha: false });
+    if (!context) return cameraFallback();
+    workshop = createGarage(spatialCanvas, context, () => requestPaint(true));
+    spatialCanvas.addEventListener("webglcontextlost", cameraFallback, { once: true });
+    $("camera-mode").hidden = false;
+    let use3D = true;
+    try { use3D = localStorage.getItem("studio.camera") !== "photo"; } catch { /* optional */ }
+    selectCamera(use3D);
+  } catch (error) {
+    console.warn("Garage preview switched to the panorama", error);
+    cameraFallback();
+  }
+}
+loadGarage();
+
 function drawRoom() {
+  if (spatial) {
+    const colors = liveColors();
+    if (windowFirst) colors.reverse();
+    const d = state?.status;
+    const bands = colors.length && d?.spectrum === "receiving" && state.settings?.behavior === "sound"
+      ? d.spectrum_bands : [];
+    try {
+      workshop.draw(colors, bands);
+      return;
+    } catch (error) {
+      console.warn("Garage renderer unavailable", error);
+      cameraFallback();
+    }
+  }
   const c = canvasContext($("room-canvas"));
   if (!c) return;
   const { ctx, w, h } = c;

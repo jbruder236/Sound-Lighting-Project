@@ -68,5 +68,6 @@ class DemoBackend(Backend):
                     spectrum_fft_ms=1.2, spectrum_ssh_rtt_ms=8.4, spectrum_age_ms=24,
                     spectrum_delivery_hz=59.8, render_fft_hz=59.7, render_hz=60,
                     analysis_hz=60,
-                    spectrum_buffer_ms=100, uptime_seconds=round(t),
+                    spectrum_buffer_ms=34, render_input_age_ms=37.4 if sound else None,
+                    reaction_source='spectrum' if sound else None, uptime_seconds=round(t),
                     audio_graph={'peers': ['Simulated source'], 'routed': ['Demo audio'], 'sink': True})

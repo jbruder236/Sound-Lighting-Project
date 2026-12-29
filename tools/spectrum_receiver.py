@@ -23,32 +23,52 @@ class Timeline:
         self.last_frame = -1
         self.rate = Rate(now)
         self.resyncs = 0
+        self.offsets = deque(maxlen=240)
+        self.delay = PLAYOUT_DELAY
+
+    def schedule(self, now, frame, reset):
+        """Estimate jitter in Pi time, without synchronizing the laptop clock.
+
+        Each arrival minus its nominal audio time is an estimate of the
+        stream origin plus transit. Follow the early edge, not the (possibly
+        queued) first packet. A rare stall must not add permanent latency.
+        """
+        audio_time = frame * FEATURE_INTERVAL
+        offset = now - audio_time
+        if reset or not -.20 <= self.origin - offset <= .20:
+            self.resyncs += int(not reset)
+            self.frames.clear()
+            self.offsets.clear()
+            self.delay = PLAYOUT_DELAY
+            self.origin = offset + self.delay
+        self.offsets.append(offset)
+        if len(self.offsets) >= 30:
+            ordered = sorted(self.offsets)
+            base = ordered[0]
+            high = ordered[int(.97 * (len(ordered) - 1))]
+            self.delay = min(5 * FEATURE_INTERVAL, max(FEATURE_INTERVAL, high - base + .004))
+            # A bounded slew keeps timestamps increasing. Do not retime
+            # frames that the LED engine might already have consumed.
+            delta = base + self.delay - self.origin
+            if abs(delta) > .002:
+                self.origin += max(-.001 if len(ordered) < 180 else -.0005, min(.001, delta))
+        return self.origin + audio_time
 
     def add(self, now, stream, frame, packet):
         if not packet['capture_active']:
             self.frames.clear()
             self.stream = None
         else:
-            if self.stream != stream:
-                self.frames.clear()
-                self.stream, self.last_frame = stream, -1
-                self.origin = now + PLAYOUT_DELAY - frame * FEATURE_INTERVAL
-            if frame <= self.last_frame:
+            reset = self.stream != stream
+            if not reset and frame <= self.last_frame:
                 raise ValueError('Repeated or out-of-order audio frame')
-            due = self.origin + frame * FEATURE_INTERVAL
-            if due < now - .05 or due > now + .25:
-                # Recover after a network stall or clock drift with a fresh,
-                # short timeline instead of playing a growing backlog.
-                self.frames.clear()
-                self.origin = now + PLAYOUT_DELAY - frame * FEATURE_INTERVAL
-                due = now + PLAYOUT_DELAY
-                self.resyncs += 1
-            self.last_frame = frame
-            self.frames.append([frame, due, packet])
+            due = self.schedule(now, frame, reset)
+            self.stream, self.last_frame = stream, frame
+            self.frames.append([frame, due, packet | {'arrived_at': now}])
             self.rate.tick(now)
         return packet | dict(received_at=now, stream=self.stream,
             frames=list(self.frames), delivery_hz=self.rate.hz(now),
-            buffer_ms=round(PLAYOUT_DELAY * 1000), resyncs=self.resyncs)
+            buffer_ms=round(self.delay * 1000), resyncs=self.resyncs)
 
 
 def receive(path=PATH):

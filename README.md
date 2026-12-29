@@ -9,17 +9,17 @@ Built for a Raspberry Pi 4, with a Python program small enough to understand
 and change in one sitting.
 
 ```text
-                         ┌── AUX ──────────► Speaker
-Laptop audio ────────────┤
-                         └── Bluetooth ────► Pi ────► Addressable lights
+                     ┌── AUX, Bose or HomePod ──────► Speaker
+Garage output ───────┼── Laptop FFT over SSH ──────► Pi ───► Addressable lights
+                     └── Bluetooth ────────────────► Pi loudness fallback
 ```
 
 [Frequency-driven color](docs/spectrum.md) gives bass, mids, and highs their own
 colors. Choose **Sound → Warble**, **Flow**, **Punch**, or **Sections**. Sections samples a smoothly changing musical color at **5–60 Hz** and blends its
 movement along each strip's 100 controllable blocks. Its Sample rate slider
 defaults to 10 Hz. A roughly 30-second color reference gently expands narrow
-song palettes while preserving their dominant color. The laptop computes 60 fresh FFTs/s; a short Pi playback
-buffer absorbs Wi-Fi bursts, and the dashboard measures rates through to the lights. Sound stays dim during
+song palettes while preserving their dominant color. The laptop computes 60 fresh FFTs/s; an adaptive Pi playback
+buffer follows Wi-Fi jitter, and the dashboard measures rates through to the lights. Sound stays dim during
 silence; **Standby** uses your selected palette. Palette/color controls appear
 only in Standby. A compact timing panel shows current and 10-second average FFT
 compute time, FFT SSH round-trip time, and Pi FFT data age.
@@ -27,10 +27,12 @@ Adding another span? See the [dual-strip setup](docs/second-strip.md).
 
 ## Light it up
 
-### New: a browser lighting studio
+### Garage Studio
 
-A visual alternative to the TUI: a live room study, atmosphere palettes,
-sound-reactive effects, a block-by-block color workshop, and signal diagnostics.
+Drag to explore the 3D garage. Shift-drag to roll, zoom with + and −, and
+press Home to reset the view. The strip and its reflections follow the Pi.
+Switch to **Photo** for the original panorama. **Signal** shows the
+[latency measurements](docs/latency.md) for the light and speaker paths.
 One persistent backend keeps every Chrome window in sync and stays running
 when they close. The existing light engine and audio services keep their jobs.
 
@@ -129,7 +131,10 @@ The tagged 1.0 release remains in Git history; current development includes the 
 | Fixed during tuning | Capture recovery; stale Bluetooth endpoints; invalid live settings; orderly recorder and LED cleanup. |
 | Known limitations | Tested Pi 4 layout only. Bluetooth/AUX timing is uncalibrated. Power/current limiting is external; no multi-day endurance claim. |
 
-Current wiring: **strip 1 only · GPIO18 / physical pin 12**, **GBR**, **100 addressable groups**.
+The standard single strip uses **GPIO18 / physical pin 12**, **GBR** and
+**100 addressable groups** (`--outputs pwm --count 100`). An existing
+`pwm13` installation can run GPIO13 alone. Check **Signal → Garage hardware**
+and the actual cable before changing any output setting.
 Group count is not necessarily the number of physical LEDs. Brightness is capped
 at 255; the animation varies individual channel levels below that ceiling.
 

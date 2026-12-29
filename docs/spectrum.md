@@ -62,13 +62,13 @@ without slowing the attack; there is no timed strobe.
 
 At the default **50% Punch**, laptop RMS controls a fast adaptive envelope
 (25 ms attack, 160 ms release) used by the color animation. Per-pixel smoothing
-uses 35 ms on rising channels and 90 ms on falling channels, in all three effects.
+uses 25 ms on rising channels and 65 ms on falling channels in all three effects.
 After smoothing, each nonblack pixel is normalized to full RGB value, then
 silence dimming and the user's master brightness are applied. This prevents
 audio amplitude or RGB crossfades from reducing the selected playback level.
 These are filter time constants, **not measured end-to-end latency**. Punch renders
 at a target 60 fps; the FFT feed supplies 60 new analyses/s with 42.67 ms windows.
-No extra FFT runs on the Pi. Timing includes capture, SSH, and the 100 ms playback buffer.
+No extra FFT runs on the Pi. Timing includes capture, SSH and adaptive playback.
 
 **Punch amount** ranges from **0 (gentle)** through **50 (balanced)** to **100 (most vivid)**. It changes band emphasis, region
 width, hue variation, and release (200–120 ms). Low amounts also smooth the frequency bands and
@@ -78,13 +78,15 @@ faster. Near-neutral mixtures keep their previous hue instead of amplifying tiny
 spectrum changes into saturated color jumps. The final absolute brightness
 stage removes the envelope's amplitude shading. Silent input still dims normally.
 The 25 ms
-brightness attack and 35/90 ms pixel filters stay constant. Zero is gentle reactive lighting,
+brightness attack and 25/65 ms pixel filters stay constant. Flow and Warble
+use a 100 ms band filter and a hue limit of about 320°/s at their fixed amount. Zero is gentle reactive lighting,
 not off; master brightness sets the output level. Amount changes glide over a
 120 ms time constant. The saved integer `punch` defaults to 50 in older configs.
 
 Sliders send coalesced live updates during dragging and persist the final value.
-The Pi checks settings every 100 ms; SSH and existing brightness fades still add
-delay. Adjusting Punch preserves Flow/Punch selection, operating mode, and brightness.
+The Pi checks settings on the first render tick after 25 ms, normally about
+33 ms. Master brightness has a 120 ms time constant. Blackout bypasses that
+fade at the next settings update. Adjusting Punch preserves Flow/Punch selection, operating mode, and brightness.
 
 Quiet feature frames stay dim instead of briefly flashing the standby palette.
 Missing/expired features fade back to the selected palette and Pi audio takes
@@ -102,7 +104,8 @@ to Flow. Standby remains the selected ambient palette with every effect.
 controls appear only in Standby. Sound restores the last musical effect.
 Musical effects open the live pane with six colored band shares and Hz ranges,
 sampled Pi color commands, and the active effect or quiet state. The LED engine receives **60 FFT frames/s**. Dashboard band telemetry updates
-at up to **20 Hz**; the RGB preview samples the 60 Hz renderer at **5 Hz**.
+at up to **20 Hz**. The engine publishes a snapshot of its RGB commands
+about **12 times/s** in Sound. Studio samples those commands at up to 10 Hz.
 It includes smoothing and master brightness; terminal color is approximate and
 does not measure the strip. Stale telemetry clears the preview.
 
@@ -128,20 +131,24 @@ The FFT runs in a separate laptop user service, independent of the dashboard.
 Small feature packets stream over one persistent SSH connection at **60 Hz**.
 Capture, FFT analysis, sending, and reading acknowledgements are independent.
 The sender keeps at most eight unsent frames and drops any queued frame older
-than 100 ms. Receiver-issued leases expire after 250 ms using only the Pi's
+than two audio hops (33.3 ms). Receiver-issued leases expire after 250 ms using only the Pi's
 monotonic clock; they permit multiple packets in flight and reject delayed TCP
 backlog. Sequence numbers reject duplicates and out-of-order frames. The
 transport uses protocol 2; deploy both endpoints together.
 
 The Pi receiver keeps a **16-frame bounded timeline** in the atomic RAM file
-`/run/sound-lighting/spectrum.json`. It schedules real audio frames at 60 Hz with
-**100 ms of initial playback buffering**, absorbing ordinary Wi-Fi bursts. The
-LED process checks the file every render frame and consumes the newest frame
-due for playback. Atomic-file metadata avoids reparsing unchanged files. An
-absolute render deadline prevents sleep overhead from accumulating into a
-slower frame rate. Late frames are skipped; a long stall reanchors a short
-buffer instead of replaying a growing backlog. Clock drift can also trigger a
-reanchor. This is a best-effort Linux/Wi-Fi path, not a hard real-time guarantee.
+`/run/sound-lighting/spectrum.json`. It starts with four frame intervals plus
+4 ms of headroom. After 30 packets it estimates jitter from up to 240
+arrivals. For each packet the receiver subtracts its frame number times 1/60 s
+from its Pi receipt time. The spread from the earliest offset to the 97th
+percentile, plus 4 ms, sets a **17–83 ms target**. This works without a shared
+clock. The origin moves gradually toward the target to avoid visible jumps.
+
+The engine selects the newest due frame every render tick. Arrivals that miss
+their slot can be skipped, and one frame can be held over several ticks.
+A discontinuity over 200 ms resets the timeline. Each retained packet carries
+its own Pi receipt time so the engine can report the age of the frame actually
+used. See [Timing the garage](latency.md) for the measurements and tradeoffs.
 
 Received features expire after 750 ms. Missing capture sends explicit inactive
 frames; disconnects, stalled capture and expired data retain the existing
@@ -151,13 +158,13 @@ port or per-frame persistent-settings write occurs in the receiver.
 
 The dashboard shows **FFT → Pi → lights Hz** from rolling 10-second event counts:
 actual analyses, Pi frame receipts, and distinct frames consumed by the engine.
-It separately shows render fps and the configured playback buffer. These rates
+It separately shows render fps and the current adaptive buffer target. These rates
 are measured in their source processes; dashboard redraws cannot inflate them.
 Startup uses the elapsed measurement window. Current and averaged compute/RTT
 values remain available below the controls.
 
-The Pi’s local audio signal controls dimming in **Sound** mode; standby and missing features use
-the selected palette. White stays uniform and follows mode brightness like other palettes. Changing scenes
+Fresh laptop RMS controls dimming in **Sound** mode. Pi audio takes over when
+features expire. Standby uses the selected palette. White stays uniform and follows mode brightness like other palettes. Changing scenes
 does not stop the optional laptop publisher; disable its service if unwanted.
 
 ## Timing is not synchronization
@@ -168,8 +175,8 @@ SSH RTT includes receiver processing. The laptop’s `parec --latency-msec=5` ca
 is not a measurement of the entire route either.
 
 Local features bypass Bluetooth buffering and may precede the Pi’s audio signal.
-The analysis window, 100 ms playback buffer, network jitter, and deliberately
-slow visual smoothing all affect the result. We have not calibrated AUX/audio/light alignment.
+The analysis window, adaptive playback, network jitter, and color smoothing
+all affect the result. We have not calibrated AUX/audio/light alignment.
 Offloading avoids adding FFT work to the LED loop, but cannot guarantee lower
 end-to-end latency. A future synchronized test could inform an optional color delay.
 
@@ -268,8 +275,7 @@ expired network challenges, capture recovery, and child-process cleanup.
 
 The music pane sits beside the controls in a wide terminal and above the sound
 history in a narrow one. It reads fresh FFT features over SSH at up to **20 Hz**,
-independently of the engine’s 5 Hz status writer. No additional FFT or faster
-status-file writes are needed on the Pi. The bars use a fixed expanded scale,
+independently of the engine’s RGB status writer. The bars use a fixed expanded scale,
 15 ms attack, 90 ms release, bold fractional blocks, theme gradients, and falling
 peak marks. Percentages remain measured band shares; display smoothing never
 changes the LEDs. Stale input clears the bars and peak marks.
@@ -288,7 +294,7 @@ with timestamps. A recovered connection does not erase the last fault.
 | FFT → Pi over SSH | Receiver startup, send, acknowledgement, delayed-packet rejection, or retry. SSH/receiver stderr is retained, including authentication, missing files, and sudo errors. An acknowledgement timeout cannot alone distinguish IP delay from a stalled Pi receiver. |
 | Pi FFT receipt | Missing file, invalid/unreadable data, expired packet, waiting laptop capture, silence, or fresh features. The 750 ms expiry stays enforced. |
 | Dashboard SSH | A separate connection for controls and return telemetry. If it stops, Pi receipt and Bluetooth state become unknown; cached FFT age continues to increase instead of freezing. |
-| Bluetooth → Pi / Pi audio capture | Peer/route inspection and PCM received by the engine. Bluetooth can work while FFT SSH fails, and vice versa. Route inspection refreshes every five seconds; engine telemetry updates at 5 Hz. |
+| Bluetooth → Pi / Pi audio capture | Peer/route inspection and PCM received by the engine. Bluetooth can work while FFT SSH fails, and vice versa. Route inspection refreshes every five seconds. Engine telemetry updates at about 12 Hz in Sound. |
 
 The publisher writes its bounded heartbeat at 5 Hz to
 `$XDG_RUNTIME_DIR/sound-lighting/publisher.json` (normally

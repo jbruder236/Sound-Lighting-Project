@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
+from playback_latency import playback_latency
 from remote_backend import RemoteBackend
 from timing_stats import TimingStats
 from web_demo import DemoBackend
@@ -34,6 +35,7 @@ class Studio:
         self.clients = {}
         self.lock = asyncio.Lock()
         self.timings = TimingStats()
+        self.playback = None
         self.tasks = []
 
     def snapshot(self):
@@ -47,6 +49,8 @@ class Studio:
         except (OSError, ValueError, TypeError) as error:
             settings, status, problem = None, {'stale': True}, str(error)
         self.timings.update(status)
+        if self.playback is not None:
+            status = status | {'playback': self.playback}
         return dict(instance=self.instance, seq=self.sequence, settings=settings,
                     status=status, timings=self.timings.rows(), clients=len(self.clients),
                     demo=bool(getattr(self.backend, 'demo', False)),
@@ -70,10 +74,18 @@ class Studio:
                 self.broadcast(self.snapshot())
             await asyncio.sleep(.1)
 
+    async def monitor_playback(self):
+        # No PipeWire subprocess on the request path, in demo, or without clients.
+        while True:
+            self.playback = await asyncio.to_thread(playback_latency) if self.clients else None
+            await asyncio.sleep(5 if self.clients else 1)
+
     async def lifecycle(self, app):
         if hasattr(self.backend, 'run'):
             self.tasks.append(asyncio.create_task(self.backend.run()))
         self.tasks.append(asyncio.create_task(self.publish()))
+        if isinstance(self.backend, RemoteBackend):
+            self.tasks.append(asyncio.create_task(self.monitor_playback()))
         try:
             yield
         finally:
@@ -187,7 +199,10 @@ def create_app(backend):
     app.router.add_get('/api/live', studio.stream)
     # Explicit allowlist; no directory traversal or access to repository files.
     for route, name in [('/', 'index.html'), ('/app.js', 'app.js'), ('/style.css', 'style.css'),
-                        ('/favicon.svg', 'favicon.svg'), ('/garage.webp', 'garage.webp')]:
+                        ('/favicon.svg', 'favicon.svg'), ('/garage.webp', 'garage.webp'),
+                        ('/garage.js', 'garage.js'), ('/workshop.js', 'workshop.js'),
+                        ('/vendor/three.module.min.js', 'vendor/three.module.min.js'),
+                        ('/vendor/three.core.min.js', 'vendor/three.core.min.js')]:
         async def asset(request, filename=name):
             return web.FileResponse(ASSETS / filename)
         app.router.add_get(route, asset)

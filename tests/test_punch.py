@@ -6,7 +6,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'RpiLightStripCodes'))
 from punch import Punch, smooth_pixels
-from addy_bluetooth import LightState, output_preview
+from addy_bluetooth import LightState, output_preview, master_brightness, absolute_sound_pixels
 
 
 class PunchTests(unittest.TestCase):
@@ -119,6 +119,36 @@ class PunchTests(unittest.TestCase):
             self.assertTrue(all(int(c[j:j+2], 16) <= 143 for c in preview for j in (1,3,5)))
         self.assertEqual(len(set(hues)), 6)
         self.assertLess(max(map(max, punch.frame(100, {'bands': [0]*6}, 1))), 10)
+
+    def test_fast_controls_and_flow_still_ease_transitions(self):
+        self.assertEqual(master_brightness(250, 0, 1/60), 0)
+        self.assertTrue(0 < master_brightness(0, 200, 1/60) < 50)
+        self.assertGreater(master_brightness(0, 200, .3), 180)
+        punch = Punch(0)
+        punch.amount = 45
+        for i in range(1, 61):
+            punch.update(i/60, {'rms': .1, 'bands': [1,0,0,0,0,0]}, amount=45)
+        for i in range(61, 67):
+            punch.update(i/60, {'rms': .1, 'bands': [0,0,1,0,0,0]}, amount=45)
+        self.assertTrue(.6 < punch.bands[2] < .7)
+
+    def test_flow_and_vivid_punch_blue_to_red_response(self):
+        # Follow one center pixel through hue limiting, RGB easing and the
+        # final brightness normalization. Times are ticks from the band change.
+        for amount, low, high in [(45, 12, 16), (80, 5, 9)]:
+            punch, previous = Punch(0), None
+            for tick in range(1, 151):
+                band = 4 if tick <= 120 else 0
+                features = {'rms': .1, 'bands': [int(i == band) for i in range(6)]}
+                punch.update(tick / 60, features, amount=amount)
+                pixels = np.array(punch.frame(101, features, 1), dtype=float)
+                previous = smooth_pixels(previous, pixels, 1/60, fast=True)
+                hue = colorsys.rgb_to_hsv(*absolute_sound_pixels(previous, 1)[50])[0]
+                if tick == 120:
+                    self.assertAlmostEqual(hue, .66, delta=.005)
+                if tick > 120 and min(hue, 1 - hue) < .17:
+                    break
+            self.assertIn(tick - 120, range(low, high + 1), f'amount {amount}')
 
     def test_fast_return_preserves_quiet_without_mode_transition(self):
         state = LightState(0)

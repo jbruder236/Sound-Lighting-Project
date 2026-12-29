@@ -172,6 +172,30 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                     process.kill()
                     await process.wait()
 
+    async def test_shutdown_allows_both_publisher_cleanups_to_finish(self):
+        publisher = Publisher('rpi4', '/unused', 'unused')
+        started, cleaned = asyncio.Event(), asyncio.Event()
+
+        async def capture():
+            try:
+                await asyncio.Future()
+            finally:
+                # Reaping a subprocess can outlast its sibling's cleanup.
+                await asyncio.sleep(.02)
+                cleaned.set()
+
+        async def publish():
+            started.set()
+            await asyncio.Future()
+
+        publisher.capture, publisher.publish = capture, publish
+        task = asyncio.create_task(publisher.run())
+        await asyncio.wait_for(started.wait(), 1)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertTrue(cleaned.is_set())
+
     async def test_publisher_recovers_capture_and_reaps_children(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'features.json'

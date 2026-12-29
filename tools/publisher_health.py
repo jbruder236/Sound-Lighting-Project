@@ -52,7 +52,7 @@ class PublisherStatus:
                 if type(stamp) not in (int, float) or not math.isfinite(stamp):
                     raise ValueError('Invalid heartbeat time')
                 for key in ('capture_at', 'fft_at', 'fft_ms', 'rms', 'ack_at', 'reply_at',
-                            'ssh_rtt_ms', 'retry_at', 'capture_retry_at', 'accepted',
+                            'ssh_rtt_ms', 'ssh_p95_ms', 'retry_at', 'capture_retry_at', 'accepted',
                             'rejected', 'reconnects', 'capture_retries'):
                     if key in data and (type(data[key]) not in (int, float) or not math.isfinite(data[key])):
                         raise ValueError(f'Invalid heartbeat field: {key}')

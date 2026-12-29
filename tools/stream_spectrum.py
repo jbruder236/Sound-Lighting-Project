@@ -2,6 +2,7 @@
 """Analyze the laptop sink monitor and send latest features over one SSH session."""
 import argparse
 import asyncio
+from collections import deque
 import json
 from pathlib import Path
 import re
@@ -10,7 +11,7 @@ import signal
 import uuid
 import time
 
-from spectral_analysis import Analyzer, PCMWindows, RATE, waiting
+from spectral_analysis import Analyzer, PCMWindows, RATE, INTERVAL, waiting
 from stream_metrics import Rate
 from settings import atomic_json
 from publisher_health import PublisherHealth, collect_stderr, error_detail, status_path
@@ -44,6 +45,7 @@ class Publisher:
         self.queue = asyncio.Queue(maxsize=8)
         self.fft_rate = Rate(time.monotonic())
         self.delivery_rate = Rate(time.monotonic())
+        self.rtts = deque(maxlen=1024)
         self.updated = 0.
         self.analyzer = Analyzer()
         self.health = PublisherHealth(host, repo, target)
@@ -103,7 +105,7 @@ class Publisher:
             while True:
                 try:
                     stamp, stream, frame, packet = await asyncio.wait_for(self.queue.get(), .2)
-                    if time.monotonic() - stamp > .1:
+                    if time.monotonic() - stamp > 2 * INTERVAL:
                         self.health.data['dropped'] += 1
                         continue
                 except asyncio.TimeoutError:
@@ -130,7 +132,9 @@ class Publisher:
                 sent = pending.pop(reply.get('seq'), None)
                 now = time.monotonic()
                 if sent:
-                    self.health.data.update(ssh_rtt_ms=round((now - sent[0]) * 1000, 2), reply_at=now)
+                    rtt = round((now - sent[0]) * 1000, 2)
+                    self.rtts.append((now, rtt))
+                    self.health.data.update(ssh_rtt_ms=rtt, reply_at=now)
                 if reply.get('accepted') is True:
                     self.health.data.update(transport='receiving', ack_at=now)
                     self.health.data['accepted'] += 1
@@ -186,6 +190,13 @@ class Publisher:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 now = time.monotonic()
                 self.health.data.update(analysis_hz=self.fft_rate.hz(now), delivery_hz=self.delivery_rate.hz(now))
+                while self.rtts and self.rtts[0][0] <= now - 10:
+                    self.rtts.popleft()
+                samples = sorted(ms for _, ms in self.rtts)
+                if samples:
+                    self.health.data['ssh_p95_ms'] = samples[int(.95 * (len(samples) - 1))]
+                else:
+                    self.health.data.pop('ssh_p95_ms', None)
                 atomic_json(path, self.health.snapshot())
                 last_error = None
             except OSError as error:
@@ -199,7 +210,12 @@ class Publisher:
         if health_path is not None:
             tasks.append(asyncio.create_task(self.report(health_path)))
         try:
-            await asyncio.gather(*tasks)
+            # wait() leaves cancellation to the finally block. Cancelling
+            # gather() and then its children again can interrupt a slower
+            # subprocess cleanup when its sibling finishes first.
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
         finally:
             for task in tasks:
                 task.cancel()

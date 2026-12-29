@@ -30,7 +30,8 @@ async def main():
         errors = []
         try:
             async with async_playwright() as p:
-                browser = await p.chromium.launch()
+                # The temporary server and all scripts are local, including Three.js.
+                browser = await p.chromium.launch(args=['--enable-unsafe-swiftshader'])
                 context = await browser.new_context(viewport={'width': 1440, 'height': 1080})
                 first, second = await context.new_page(), await context.new_page()
                 for page in (first, second):
@@ -44,10 +45,41 @@ async def main():
                         if attempt == 49:
                             raise
                         await asyncio.sleep(.1)
+                # Exercise the automatic no-WebGL path in a second window.
+                await second.add_init_script("""const original = HTMLCanvasElement.prototype.getContext;
+                    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+                      return kind === 'webgl2' ? null : original.call(this, kind, ...args);
+                    };""")
                 await second.goto(url)
                 await expect(first.locator('#brightness')).to_be_enabled()
                 await expect(second.locator('#viewers')).to_have_text('2 views in sync')
+                scene = first.locator('#workshop')
+                await expect(scene).to_be_visible()
+                await expect(first.locator('#spatial')).to_have_attribute('aria-pressed', 'true')
+                await expect(second.locator('#garage-photo')).to_be_visible()
+                await expect(second.locator('#camera-mode')).to_be_hidden()
+                before = (await (await first.request.get(url + '/api/state')).json())['settings']
                 await first.screenshot(path=results / 'studio-desktop.png', full_page=True)
+                await first.locator('#expand-garage').click()
+                await first.wait_for_function("() => document.fullscreenElement?.id === 'garage'")
+                await first.mouse.move(725, 473)
+                await first.mouse.down()
+                await first.mouse.move(987, 538, steps=3)
+                await first.mouse.up()
+                await expect(first.locator('#orbit-hint')).to_be_hidden()
+                await expect(first.locator('#exit-camera')).to_be_visible()
+                await first.locator('#zoom-in').click()
+                await first.locator('#zoom-out').click()
+                await scene.press('ArrowLeft')
+                await scene.press('q')
+                await first.screenshot(path=results / 'studio-orbit.png')
+                await scene.press('Home')
+                await first.locator('#reset-camera').click()
+                await first.locator('#exit-camera').click()
+                await first.wait_for_function("() => !document.fullscreenElement")
+                await first.locator('#photo').click()
+                await expect(scene).to_be_hidden()
+                assert (await (await first.request.get(url + '/api/state')).json())['settings'] == before
                 # The image and LED overlay must stay aligned in both views.
                 photo = first.locator('#garage-photo')
                 await photo.evaluate('img => img.decode()')
@@ -67,6 +99,9 @@ async def main():
                 await expect(first.locator('#mini-strip')).to_have_attribute('dir', 'ltr')
                 await first.reload()
                 await expect(direction).to_have_text('Window → Bench')
+                await expect(first.locator('#photo')).to_have_attribute('aria-pressed', 'true')
+                await first.locator('#spatial').click()
+                await expect(scene).to_be_visible()
                 await expect(first.locator('#mini-strip > span')).to_have_count(100)
                 assert (await (await first.request.get(url + '/api/state')).json())['settings'] == before
                 await direction.click()
@@ -87,13 +122,33 @@ async def main():
                 for width, height in [(768, 1366), (900, 1600), (1080, 1920)]:
                     await first.set_viewport_size({'width': width, 'height': height})
                     await expect(first.locator('#studio-bands')).to_be_in_viewport(ratio=1)
-                    assert (await photo.bounding_box())['width'] > width * .93
-                    assert await photo.bounding_box() == await overlay.bounding_box()
+                    assert (await scene.bounding_box())['width'] > width * .93
+                    assert await scene.bounding_box() == await first.locator('#garage').bounding_box()
                     assert not await first.evaluate('document.documentElement.scrollWidth > innerWidth')
                 await expect(first.locator('#surface-state')).to_have_text('4 s history')
                 await first.emulate_media(reduced_motion='reduce')
                 await expect(first.locator('#surface-state')).to_have_text('Current levels')
                 await first.emulate_media(reduced_motion='no-preference')
+                await first.locator('.nav-link[data-view="signal"]').click()
+                await expect(first.locator('#render-age')).to_have_text('37.4 ms')
+                await expect(first.locator('#playback-ms')).to_have_text('—')
+                # Compare two independent windows of engine readings, without a save.
+                pin = first.locator('#pin-timing')
+                waits = first.locator('#compare-rows tr').first.locator('td')
+                recent, baseline = waits.first, waits.last
+                await expect(pin).to_be_enabled(timeout=14000)
+                await expect(recent).to_have_text('37.4 ms')
+                before = (await (await first.request.get(url + '/api/state')).json())['settings']
+                await pin.click()
+                await expect(baseline).to_have_text('37.4 ms')
+                await expect(recent).to_have_text('—')
+                await expect(first.locator('#compare-note')).to_contain_text('Pinned at')
+                await expect(recent).to_have_text('37.4 ms', timeout=14000)
+                await first.screenshot(path=results / 'studio-compare.png', full_page=True)
+                await pin.click()
+                await expect(baseline).to_have_text('—')
+                assert (await (await first.request.get(url + '/api/state')).json())['settings'] == before
+                await first.locator('.nav-link[data-view="studio"]').click()
                 await first.locator('[data-mode="idle"]').click()
                 await expect(first.locator('#studio-palettes button')).to_have_count(8)
                 await first.locator('#pattern-list button').first.click()
@@ -206,6 +261,11 @@ async def main():
                 await first.locator('.nav-link[data-view="studio"]').click()
                 await first.locator('[data-brightness="0"]').click()
                 await expect(second.locator('#brightness-value')).to_have_text('0')
+                await expect(scene).to_be_visible()
+                # Losing a context must leave the photo and all controls usable.
+                await scene.evaluate("el => el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
+                await expect(photo).to_be_visible()
+                await expect(first.locator('#camera-mode')).to_be_hidden()
                 await first.wait_for_function("""() => {
                     const canvas = document.getElementById('room-canvas');
                     return !canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
@@ -233,7 +293,7 @@ async def main():
                 await expect(reopened.locator('#brightness-value')).to_have_text('0')
                 assert not errors, errors
                 await browser.close()
-            print('PASS: two-view sync, sliders, effects, colors, patterns, marching preset/speed/pause/drafts, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
+            print('PASS: two timing windows, 3D orbit, zoom, reset, fullscreen, photo selection, WebGL fallback and loss, two-view sync, sliders, effects, colors, patterns, marching preset/speed/pause/drafts, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
         finally:
             if server.returncode is None:
                 server.terminate()

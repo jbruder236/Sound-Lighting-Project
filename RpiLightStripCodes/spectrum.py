@@ -11,7 +11,7 @@ HUES = (0.07, 0.02, 0.94, 0.77, 0.62, 0.49)
 PUNCH_HUES = (0.0, 0.10, 0.32, 0.50, 0.66, 0.87)
 TTL = .75
 FEATURE_INTERVAL = 1 / 60
-PLAYOUT_DELAY = .1
+PLAYOUT_DELAY = 4 * FEATURE_INTERVAL + .004  # Initial fill, then follow measured jitter.
 
 
 def validate(packet):
@@ -48,6 +48,7 @@ class SpectrumReader:
         self.delivery_hz = None
         self.resyncs = self.buffer_ms = 0
         self.buffering = False
+        self.frame_age_ms = None
         self.problem = 'No FFT packet received yet'
 
     def poll(self, now):
@@ -80,7 +81,12 @@ class SpectrumReader:
                             raise ValueError('Invalid timed FFT frame')
                         if checked and (item[0] <= checked[-1][0] or item[1] <= checked[-1][1]):
                             raise ValueError('FFT timeline is not increasing')
-                        checked.append((item[0], item[1], validate(item[2])))
+                        features = validate(item[2])
+                        arrival = item[2].get('arrived_at')
+                        if arrival is not None and (type(arrival) not in (int, float)
+                                or not math.isfinite(arrival) or not 0 <= arrival <= received):
+                            raise ValueError('Invalid frame receipt time')
+                        checked.append((item[0], item[1], features, arrival))
                     self.packet, self.received, self.frames = packet, received, checked
                     self.stream = data.get('stream')
                     self.delivery_hz = data.get('delivery_hz')
@@ -94,6 +100,7 @@ class SpectrumReader:
                 self.packet, self.received, self.signature, self.frames = None, None, None, []
                 self.problem = f'Pi FFT file unreadable or invalid: {error}'
         self.buffering = False
+        self.frame_age_ms = None
         fresh = self.received is not None and 0 <= now - self.received < TTL
         if not fresh or not self.packet['capture_active']:
             return None
@@ -103,10 +110,12 @@ class SpectrumReader:
             if not due:
                 self.buffering = True
                 return None
-            frame, stamp, packet = due[-1]
+            frame, stamp, packet, arrival = due[-1]
             if now - stamp >= TTL:
                 return None
             identity = (self.stream, frame)
+            if arrival is not None:
+                self.frame_age_ms = round((now - arrival) * 1000, 2)
         if identity != self.last_applied:
             self.applied.tick(now)
             self.last_applied = identity

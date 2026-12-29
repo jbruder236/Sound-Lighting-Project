@@ -28,19 +28,19 @@ RATE, CHUNK = 48000, 1024
 CAPTURE_LATENCY_MS = 20
 PALETTES = {'sunset': (0.98, 0.10), 'ocean': (0.51, 0.10),
             'ember': (0.04, 0.04), 'candy': (0.86, 0.10)}
-OUTPUT_GPIOS = {'pcm': (21,), 'pwm': (18,), 'dual-pwm': (18, 13)}
+OUTPUT_GPIOS = {'pcm': (21,), 'pwm': (18,), 'pwm13': (13,), 'dual-pwm': (18, 13)}
 
 
 def output_strip(output, count, brightness):
     """Keep strip 1 on GPIO18 when the second PWM strip is removed."""
     from rpi_ws281x import PixelStrip, ws
-    if output in ('pwm', 'dual-pwm') and Path('/sys/module/snd_bcm2835').exists():
+    if output in ('pwm', 'pwm13', 'dual-pwm') and Path('/sys/module/snd_bcm2835').exists():
         raise RuntimeError('PWM requires onboard analog audio disabled; reboot after configuring it')
     if output == 'dual-pwm':
         from dual_pwm import DualPWMStrip
         return DualPWMStrip(count, brightness)
     return PixelStrip(count, OUTPUT_GPIOS[output][0], 800000, 10, False,
-                     brightness, 0, ws.WS2811_STRIP_GBR)
+                     brightness, 1 if output == 'pwm13' else 0, ws.WS2811_STRIP_GBR)
 
 
 class LightState:
@@ -68,6 +68,13 @@ class LightState:
         self.gain += (gain - self.gain) * (1 - math.exp(-dt / gain_tau))
         target = float(self.mode == 'sound')
         self.mix += (target - self.mix) * (1 - math.exp(-dt / 1.2))
+
+
+def master_brightness(current, target, dt):
+    """Blackout takes effect on the next update. Other adjustments ease in."""
+    if target == 0:
+        return 0.
+    return current + (target - current) * (1 - math.exp(-dt / .12))
 
 
 def frame(count, elapsed, state, scene='rainbow', color='#ff9646', white=50, spectrum=None,
@@ -249,12 +256,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--version', action='version', version=VERSION)
     ap.add_argument('--config', help='Validated settings JSON; hot-reloaded')
-    ap.add_argument('--status-file', help='Write live health JSON here once per second')
+    ap.add_argument('--status-file', help='Write live health and sampled LED commands here')
     ap.add_argument('--scene', choices=SCENES, default='rainbow')
     ap.add_argument('--seconds', type=float, default=10, help='0 means continuous')
     ap.add_argument('--count', type=int, default=100, help='Addressable groups per strip')
     ap.add_argument('--outputs', choices=tuple(OUTPUT_GPIOS), default='pcm',
-                    help='pcm: GPIO21; pwm: strip 1 on GPIO18; dual-pwm: GPIO18 + GPIO13')
+                    help='pcm: GPIO21; pwm: strip 1 on GPIO18; pwm13: GPIO13 only; dual-pwm: GPIO18 + GPIO13')
     ap.add_argument('--brightness', type=int, default=255)
     ap.add_argument('--target', default=TARGET, help='PipeWire sink monitor to capture')
     ap.add_argument('--audio-user', default='pi', help='User owning the PipeWire session')
@@ -324,7 +331,7 @@ def main():
             if now >= next_settings:
                 config = watcher.reload()
                 state.threshold = config.threshold
-                next_settings = now + .1
+                next_settings = now + .025
             bluetooth_rms = reader.poll(now)
             features = spectrum_reader.poll(now)
             rms = reaction_rms(bluetooth_rms, features)
@@ -366,7 +373,7 @@ def main():
                 # volume cannot multiply down the user's brightness setting.
                 display_pixels = (absolute_sound_pixels(previous_pixels, state.gain)
                                   if fast else previous_pixels)
-                brightness += (config.brightness - brightness) * (1 - math.exp(-dt / 0.65))
+                brightness = master_brightness(brightness, config.brightness, dt)
                 strip.setBrightness(round(brightness))
                 for i, rgb in enumerate(display_pixels):
                     strip.setPixelColor(i, Color(*(round(c) for c in rgb)))
@@ -393,6 +400,7 @@ def main():
                         'sequence_speed': config.sequence_speed,
                         'sequence_offset': sequence_offset,
                         'render_hz': render_rate.hz(now),
+                        'render_input_age_ms': spectrum_reader.frame_age_ms,
                         'render_fft_hz': spectrum_reader.applied.hz(now),
                         'spectrum_active': spectral_active,
                         'effect_active': bool(state.mode == 'sound' and features and
@@ -409,7 +417,7 @@ def main():
                     if str(error) != last_status_error:
                         print(f'Status write failed: {error}', flush=True)
                         last_status_error = str(error)
-                next_status = now + .2
+                next_status = now + .08
             period = 1 / (60 if fast else 30)
             next_render += period
             finished = time.monotonic()
