@@ -58,12 +58,21 @@
                   aria-describedby="orbit-help"></canvas>
                 <div class="orbit-tools" id="orbit-tools" hidden>
                   <span id="orbit-hint" title="Shift-drag or twist with two fingers to roll"><span data-icon="orbit"></span>Drag to orbit</span>
+                  <label class="camera-picker" title="Camera position (1–4)">
+                    <span data-icon="camera"></span>
+                    <select id="camera-view" aria-label="3D camera position">
+                      <option value="aisle">Aisle</option>
+                      <option value="bench">Bench</option>
+                      <option value="bikes">Bikes</option>
+                      <option value="doorway">Doorway</option>
+                    </select>
+                  </label>
                   <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
                   <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
                   <button type="button" id="reset-camera" aria-label="Reset view" title="Reset view (Home)"><span data-icon="reset"></span></button>
                   <button type="button" id="exit-camera" aria-label="Exit full screen" title="Exit full screen"><span data-icon="collapse"></span></button>
                 </div>
-                <span id="orbit-help" class="sr-only">Drag or use arrows to orbit. Shift-drag, twist with two fingers, or use Q and E to roll. Pinch or use plus and minus to zoom. Home resets the view.</span>
+                <span id="orbit-help" class="sr-only">Drag or use arrows to orbit. Shift-drag, twist with two fingers, or use Q and E to roll. Pinch or use plus and minus to zoom. Press 1 through 4 for the aisle, bench, bikes or doorway. Home resets the selected view.</span>
               </div>
               <div class="strip-footer">
                 <div id="mini-strip" class="mini-strip" aria-label="Live strip commands"></div>
@@ -263,7 +272,13 @@
               <div class="spectrum-view">
                 <div class="section-heading">
                   <h2>Frequency spectrum <small id="surface-state"></small></h2>
-                  <a href="#signal" class="text-button">Signal details ↗</a>
+                  <div class="spectrum-tools">
+                    <div class="display-picker" role="group" aria-label="Spectrum style">
+                      <button data-display="surface" aria-pressed="true" type="button">Surface</button>
+                      <button data-display="stereo" aria-pressed="false" type="button">Stereo</button>
+                    </div>
+                    <a href="#signal" class="text-button" title="Signal details" aria-label="Signal details"><span data-icon="signal"></span>↗</a>
+                  </div>
                 </div>
                 <canvas id="surface" role="img" aria-label="Recent levels across six frequency bands. Bass at left, highs at right, newest readings in front."></canvas>
                 <div class="band-meters" id="studio-bands"></div>
@@ -548,9 +563,23 @@
           the existing audio feed and dims during silence.
         </p>
         <p>
-          <strong>The garage is a reconstruction.</strong> Drag the 3D room or use the arrow keys to look around. Shift-drag, twist with two fingers, or use Q and E to roll. Pinch or use + and − to zoom. Home resets the view. Photo restores the panorama. Select the direction below the scene to flip the preview on this device. The first location represents group 1. This leaves your lights unchanged. The layout and reflections are approximate. Colors follow the
-          strip’s output commands. The block inspector shows every group, with
-          brightness boosted on screen for readability.
+          <strong>Explore the garage.</strong> Choose a camera in the scene
+          or press 1–4 with the view focused. Drag or use the arrow keys to
+          look around. Shift-drag, twist with two fingers, or use Q and E to
+          roll. Pinch or press + and − to zoom. Home resets the current
+          camera. Photo restores the panorama.
+        </p>
+        <p>
+          <strong>Preview direction.</strong> Select the direction below the
+          scene to flip the preview on this device. The first location represents
+          group 1. The layout and reflections are approximate. Inspect output
+          shows every group, with dim colors boosted on screen.
+        </p>
+        <p>
+          <strong>Frequency spectrum.</strong> Surface shows four seconds of
+          sound. Stereo shows six segmented meters with brief amber peaks.
+          Switching styles only changes this browser. The percentages under
+          both displays are the original band readings.
         </p>
         <p>
           <strong>Make it yours.</strong> Open Library to pick a

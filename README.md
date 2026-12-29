@@ -29,10 +29,16 @@ Adding another span? See the [dual-strip setup](docs/second-strip.md).
 
 ### Garage Studio
 
-Drag to explore the 3D garage. Shift-drag to roll, zoom with + and −, and
-press Home to reset the view. The strip and its reflections follow the Pi.
-Switch to **Photo** for the original panorama. **Signal** shows the
+Look down the aisle, pull up to the workbench, or look back in from the
+driveway. Pick **Aisle**, **Bench**, **Bikes**, or **Doorway** in the 3D view.
+Drag to orbit, Shift-drag to roll, and press Home to reset that camera.
+The strip and its reflections follow the Pi. **Photo** restores the panorama.
+
+In **Sound**, choose **Surface** for four seconds of flowing frequency
+contours or **Stereo** for six segmented meters with amber peaks. Both show
+the measured band percentages underneath. **Signal** shows the
 [latency measurements](docs/latency.md) for the light and speaker paths.
+
 One persistent backend keeps every Chrome window in sync and stays running
 when they close. The existing light engine and audio services keep their jobs.
 

@@ -1993,6 +1993,27 @@ h1 { font-size: clamp(25px,3.4vmin,44px); letter-spacing: -.04em; }
   border-radius: 8px;
 }
 .orbit-tools .icon { width: 16px; height: 16px; }
+.camera-picker {
+  display: flex;
+  align-items: center;
+  position: relative;
+  color: var(--accent);
+}
+.camera-picker .icon { position: absolute; left: 7px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+#camera-view {
+  background: #a1efe612;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 550;
+  font-size: 12px;
+  min-height: 30px;
+  padding: 0 5px 0 27px;
+}
+#camera-view:focus-visible { outline: 2px solid var(--accent); }
+#camera-view option { color: #e2f4f8; background: #122030; }
 .orbit-tools button:hover { background: #ffffff20; color: var(--accent); }
 .garage:not(:fullscreen) #exit-camera { display: none; }
 #orbit-hint { gap: 7px; margin: 0 9px; font-size: 12px; user-select: none; }
@@ -2027,4 +2048,27 @@ h1 { font-size: clamp(25px,3.4vmin,44px); letter-spacing: -.04em; }
 @media (max-width: 369px) {
   .preview-tools { display: grid; gap: 4px; justify-items: center; }
   #preview-badge { grid-column: span 2; }
+}
+
+.spectrum-view { container-type: inline-size; }
+.spectrum-view .section-heading { align-items: center; gap: 8px; margin-bottom: 6px; }
+.spectrum-tools, .display-picker { display: flex; align-items: center; }
+.spectrum-tools { gap: 14px; }
+.spectrum-tools a.text-button { gap: 4px; font-size: 14px; color: var(--muted); }
+.spectrum-tools a.text-button:hover { color: var(--accent); }
+.display-picker { padding: 3px; border-radius: 11px; background: #09101c99; border: 1px solid #fff2; }
+.display-picker button {
+  background: transparent; color: var(--muted); padding: 6px 10px; font-size: 12px; border-radius: 8px;
+}
+.display-picker button[aria-pressed=true] { background: #27444a; color: var(--accent); }
+@container (max-width: 570px) { #surface-state { display: none; } }
+@container (max-width: 460px) {
+  .spectrum-tools { gap: 6px; }
+  .display-picker button { padding: 5px 7px; font-size: 11px; }
+  .spectrum-tools .text-button .icon { display: none; }
+  .spectrum-view .section-heading h2 { font-size: 16px; }
+}
+@container (max-width: 350px) {
+  .spectrum-view .section-heading h2 { font-size: 14px; }
+  .spectrum-view .section-heading { flex-wrap: wrap; }
 }

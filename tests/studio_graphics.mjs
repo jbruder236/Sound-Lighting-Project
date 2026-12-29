@@ -1,0 +1,158 @@
+// Optional pure JS tests. No network, audio device or browser is involved.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { BandMotion } from "../web/spectrum-display.js";
+import { buildWorkshop, route } from "../web/workshop.js";
+import { paint } from "../web/model.js";
+import { fillStrip, views, setOrbit } from "../web/garage.js";
+import { Triangle, Vector3 } from "../web/vendor/three.module.min.js";
+
+const equalBands = (x) => Array(6).fill(x);
+const close = (a, b, tolerance = 1e-5) => assert.ok(Math.abs(a - b) <= tolerance, a + " differs from " + b);
+
+test("display moves on the next frame and releases more gently than it attacks", () => {
+  const meter = new BandMotion();
+  meter.sample(0, equalBands(0));
+  const impulse = Object.freeze([1, 0.25, 0, 0.04, 0, 0]);
+  meter.sample(100, impulse);
+  meter.advance(100 + 1000 / 60);
+  assert.ok(meter.front[0] > 0.39 && meter.front[0] < 0.43);
+  close(meter.front[1], meter.front[0] / 2);
+  assert.equal(meter.front[2], 0);
+  meter.advance(200);
+  const tip = meter.front[0];
+  assert.ok(tip > 0.95 && tip < 0.97);
+  meter.sample(200, equalBands(0));
+  meter.advance(300);
+  assert.ok(meter.front[0] > 0.44 && meter.front[0] < 0.51);
+  close(meter.peak[0], tip);
+  meter.advance(490);
+  close(meter.peak[0], tip - 0.115);
+  assert.ok(meter.peak[0] > meter.front[0]);
+});
+
+test("envelope and held peaks follow elapsed time across refresh rates", () => {
+  const readings = [0, 0.36, 0.52, 0.003, 0.94, 0.013, 0, 0, 0.029];
+  function simulate(frames) {
+    const meter = new BandMotion();
+    readings.forEach((level, i) => {
+      meter.sample(i * 100, equalBands(level));
+      for (let j = 1; j <= frames; j++) meter.advance(i * 100 + (100 * j) / frames);
+    });
+    return meter;
+  }
+  const slow = simulate(3),
+    fast = simulate(12);
+  close(slow.front[0], fast.front[0]);
+  close(slow.peak[0], fast.peak[0]);
+});
+
+test("four seconds of contours are bounded and never bridged over an outage", () => {
+  const meter = new BandMotion();
+  const row = new Float32Array(6);
+  for (let i = 0; i < 1800; i++) {
+    const now = (i * 1000) / 120;
+    if (i % 12 === 0) meter.sample(now, [0.36, 0, 0.09, 0.49, 0.64, 0.04]);
+    meter.advance(now);
+  }
+  assert.ok(meter.history.length <= 145);
+  assert.equal(meter.contour(15000, 1, row), true);
+  [0.6, 0, 0.3, 0.7, 0.8, 0.2].forEach((value, i) => close(row[i], value));
+  meter.sample(17000, [Infinity, -1, 2, NaN, 0.25, 0]);
+  assert.deepEqual([...meter.front], [0, 0, 1, 0, 0.5, 0]);
+  assert.equal(meter.contour(17000, 0.5, row), false);
+  meter.sample(17002, []);
+  assert.equal(meter.sampled, null);
+  assert.equal(meter.history.length, 0);
+  assert.deepEqual([...meter.peak], equalBands(0));
+  assert.deepEqual([...meter.front], equalBands(0));
+});
+
+test("garage has a connected bench-to-window run and finite indexed surfaces", () => {
+  const [bench, up, across, turn, down] = route;
+  assert.deepEqual(
+    route.map((p) => p[0]),
+    [0, 0.15, 0.64, 0.84, 1],
+  );
+  assert.ok(bench[1] > 0 && down[1] < 0);
+  assert.ok(bench[2] < up[2] && down[2] < turn[2]);
+  assert.equal(up[2], across[2]);
+  assert.equal(across[2], turn[2]);
+  assert.equal(across[1], turn[1]);
+  assert.ok(turn[3] > across[3]);
+  for (const draft of [false, true]) {
+    const model = buildWorkshop(draft);
+    const { position, normal, paint: ink, uv } = model.attributes;
+    for (const attribute of [position, normal, ink, uv]) {
+      assert.equal(attribute.count, position.count);
+      assert.ok(attribute.array.every(Number.isFinite));
+    }
+    assert.ok(model.index.array.every((i) => i < position.count));
+    assert.equal(model.index.count % 3, 0);
+    let contact = Infinity,
+      shoulder = 0;
+    for (let i = 0; i < position.count; i++) {
+      if (ink.getW(i) === paint.tread) {
+        contact = Math.min(contact, position.getY(i));
+        shoulder = Math.max(shoulder, uv.getY(i));
+      }
+    }
+    close(contact, 0, 0.002);
+    close(shoulder, 1);
+    model.dispose();
+  }
+});
+
+test("orbit limits clear nearby objects, including the coupe in the driveway", () => {
+  const model = buildWorkshop();
+  const triangle = new Triangle();
+  const {
+    index,
+    attributes: { position },
+  } = model;
+  const probes = [],
+    nearest = new Vector3();
+  for (const view of Object.values(views)) {
+    for (const dx of [-view.arc, 0, view.arc])
+      for (const pitch of [view.low, view.pitch, view.high]) {
+        probes.push(setOrbit(new Vector3(), view, view.yaw + dx, pitch));
+      }
+  }
+  for (let i = 0; i < index.count; i += 3) {
+    triangle.setFromAttributeAndIndices(position, index.getX(i), index.getX(i + 1), index.getX(i + 2));
+    assert.ok(
+      !probes.some((eye) => triangle.closestPointToPoint(eye, nearest).distanceToSquared(eye) < 0.105 ** 2),
+    );
+  }
+  model.dispose();
+});
+
+test("reflection rows blend locally, while off groups and blackout stay black", () => {
+  const colors = Array(100).fill("#000000");
+  const data = new Uint8Array(colors.length * 12);
+  colors[0] = "#ff0000";
+  colors[99] = "#0000ff";
+  fillStrip(data, colors);
+  const group = (i, row = 0) => [...data.slice((row * 100 + i) * 4, (row * 100 + i) * 4 + 3)];
+  assert.deepEqual(group(0), [255, 0, 0]);
+  assert.deepEqual(group(1), [0, 0, 0]);
+  assert.deepEqual(group(99), [0, 0, 255]);
+  assert.ok(group(1, 1)[0] > 0 && group(1, 2)[0] > 0);
+  assert.equal(group(0, 2)[2], 0);
+  assert.equal(group(99, 2)[0], 0);
+  const reversed = colors.toReversed();
+  fillStrip(data, reversed);
+  assert.deepEqual(group(0), [0, 0, 255]);
+  assert.equal(group(1, 1)[0], 0);
+  assert.ok(group(1, 1)[2] > 0);
+  fillStrip(
+    data,
+    colors.map(() => "#000000"),
+  );
+  assert.ok(data.every((x, i) => i % 4 === 3 || x === 0));
+  const empty = new Uint8Array(12);
+  fillStrip(empty, []);
+  assert.equal(empty[0], 0);
+  fillStrip(empty, ["#ff0000"]);
+  assert.equal(empty[8], 255);
+});

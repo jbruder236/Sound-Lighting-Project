@@ -10,10 +10,15 @@
 - Report receipt-to-render time for the actual selected frame, 10-second
   SSH p95, and the selected Garage sink’s PipeWire playback estimate. Pin
   a timing sample in Signal to compare connections or speaker outputs.
-- Add a local Three.js garage with orbit, roll, zoom, a live strip, colored
-  reflections, and six audio bands on the workbench display. Keep the original
-  panorama as a selectable view and fallback on WebGL failure.
-
+- Rebuild the Three.js garage from the installation’s layout. Four camera
+  positions show the exposed bike frame, the red tourer, the workbench and
+  the driveway. Keep the original panorama and automatic WebGL fallback.
+- Model the bend in the LED run above the window. Separate individual strip
+  commands from their near and far reflections. Cache lighting between moves
+  and refine large views when the camera settles.
+- Add a smoother four-second Surface plot and a Stereo display with segmented
+  meters and peak hold. Animate the display between readings while preserving
+  the original band percentages and lighting response.
 - Add the Neon ants preset: one group each of `#540d6e`, `#3bceac`, and
   `#ee4266`, with persistent 0–12 groups/s scrolling, pause/resume without
   phase jumps, and a moving draft preview. Keep whole-group colors crisp and

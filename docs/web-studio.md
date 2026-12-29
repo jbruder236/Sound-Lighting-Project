@@ -67,13 +67,25 @@ White exposes its warm/cool RGB tint; a custom color exposes a native color
 picker and a hex field. Choosing a palette in the library switches to Ambient.
 
 **Sound** exposes Flow, Warble, Punch, and Sections with illustrated motion
-cards and six frequency bands. The perspective plot interpolates the last
-four seconds of band levels, with the newest row in front. Its height uses a
-square-root scale to show quiet bands. The percentages below are the actual
-band levels. Reduced motion shows only the current row.
-Punch has an intensity slider. Sections has a
+cards and six frequency bands. Punch has an intensity slider. Sections has a
 5–60 Hz sample rate control. Sound dims in silence. It retains the selected
 ambient palette for the engine's existing missing-FFT fallback.
+
+Use the switch above the spectrum to choose how you see those bands.
+**Surface** draws the last four seconds as a series of curves. The newest
+reading is in front. Older curves average over a longer time so the history
+flows smoothly. **Stereo** lights six segmented meters and briefly holds
+amber peaks above the falling levels. The browser remembers your choice.
+
+Both displays use a square-root scale to make quiet bands visible. The
+percentages below them show the original readings. In normal motion, each
+meter rises with a 32 ms time constant and falls with a 142 ms time constant.
+Stereo holds peaks for 190 ms. These timings start when a reading reaches the
+page. They affect the display only. The LED commands go straight to the preview
+and the audio and Pi timing are unchanged. With reduced motion enabled, both
+styles draw the current values without history or peak hold.
+
+![Stereo meters showing simulated levels and held peaks](images/web-stereo.webp)
 
 **Library** includes all palettes and your saved combos. The pattern
 workshop supports 1–32 colors, hex/native pickers, 1–2000 groups per color,
@@ -115,17 +127,28 @@ after a network or audio output change.
 
 ### Looking around the garage
 
-The default **3D** view has a modeled motorcycle, timber framing, tool chest,
-and slatted window. LED groups light the overhead beam and both drops.
-The six bars on the bench monitor follow the audio bands in Sound. The sunset
-and workshop lamps are scenery and stay visible during blackout.
+Start in **Aisle** and look past the stripped bike toward the red sport tourer
+at the entrance. Choose **Bench** to see the two screens follow the music.
+**Bikes** faces the exposed frame under the window. **Doorway** looks back
+into the workshop from the driveway. Each camera orbits its own subject.
+
+| Aisle | Bench |
+| --- | --- |
+| ![Garage looking toward the driveway](images/garage-aisle.webp) | ![Tool chests, work lights and live meters](images/garage-bench.webp) |
+| **Bikes** | **Doorway** |
+| ![Exposed motorcycle frame beside the window](images/garage-bikes.webp) | ![Reverse angle from the driveway](images/garage-doorway.webp) |
+
+The scene is a stylized reconstruction. Dimensions, shadows and reflections
+are estimates. The LEDs and their reflections disappear in blackout. The
+heater, work lamps and light from outside are part of the scenery.
 
 | Action | Pointer or touch | Keyboard with the scene focused |
 | --- | --- | --- |
+| Select a camera | Camera menu inside the scene | 1–4 |
 | Orbit | Drag | Arrow keys |
 | Roll | Shift-drag or twist with two fingers | Q / E |
 | Zoom | Pinch, use + / − or scroll over the focused scene | + / − |
-| Return to the starting view | Reset arrow | Home |
+| Recenter the selected camera | Reset arrow | Home |
 | Leave full screen | Exit icon | Escape |
 
 **Photo** restores the installation panorama reconstructed from video frames.
@@ -217,9 +240,25 @@ restarts and HTTP/WebSocket response ordering.
 The frontend lives in `web/`. Local ES modules use a vendored copy of Three.js
 0.180.0 (MIT, see `web/vendor/three.LICENSE`). The two minified modules come
 from the npm package’s `build/` directory. No Node process or CDN is needed.
-The static workshop mesh and its light response are cached between camera
-moves. A small two-row texture carries the exact group order and a blurred
-copy for reflections. A slow client drops superseded snapshots.
+The camera pass records each visible surface. The renderer caches the
+fixed light and the separate contributions from the workbench, beam and
+window. A three-row texture carries individual LED colors and two
+progressively softer averages for reflections. Incoming LED and band
+readings can update the scene without recalculating the shadows.
+
+While you move, the renderer uses fewer pixels and simpler shadows. On
+accelerated hardware it averages five subpixel samples after the camera
+stops to smooth thin edges. Software rendering uses fewer facets during
+motion and one full-detail pass at rest. The browser checks for GPU
+completion without blocking. With two frames still pending, it waits
+until the next animation frame and tries again with the latest camera
+position and light data.
+
+The spectrum animates independently between telemetry updates. It pauses
+when hidden or in a fullscreen garage. A gap longer than 750 ms starts a
+fresh history on the next reading. The frame rate beside the scene refers
+to the Pi's light engine. Browser redraws and telemetry arrive at separate
+rates.
 
 ## Validation
 
@@ -228,7 +267,10 @@ copy for reflections. A slow client drops superseded snapshots.
 # Full existing suite also needs NumPy and requirements-tui.txt:
 .venv-web/bin/python -m unittest discover -s tests
 
-# Optional end-to-end browser checks, entirely against a temporary demo:
+# Optional graphics checks with a recent Node.js, no npm install needed
+node tests/studio_graphics.mjs
+
+# Optional end-to-end browser checks, entirely against a temporary demo
 .venv-web/bin/pip install playwright
 .venv-web/bin/python -m playwright install chromium
 .venv-web/bin/python tests/browser_web.py
@@ -237,7 +279,10 @@ copy for reflections. A slow client drops superseded snapshots.
 The HTTP/WebSocket tests cover persistence, multi-window synchronization,
 conflicting and independent edits, combo-library conflicts, offline/read-only
 rejection, malformed settings, body limits, request-origin protections, asset
-isolation, and bounded queues. Browser checks exercise camera motion and reset,
-WebGL loss and photo fallback, all main workflows, cancel/conflict behavior, 390/768/1024-pixel layouts, all-block blackout, closing
-and reopening views, and backend restart/reconnection. Browser screenshots are
-written to ignored `test-results/`.
+isolation, and bounded queues. Graphics tests cover meter response, the
+history limit, camera clearance, geometry, reflected color and blackout.
+Browser checks exercise all cameras, both spectrum modes, simulated GPU
+stalls, WebGL loss, photo fallback, the main workflows, conflict handling,
+390/768/1024-pixel layouts, all-block blackout, closing and reopening views,
+and backend restart and reconnection. Browser screenshots are written to
+the ignored `test-results/` directory.

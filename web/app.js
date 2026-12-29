@@ -1,3 +1,5 @@
+import { spectrumDisplay } from "./spectrum-display.js";
+
 const $ = (id) => document.getElementById(id);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const escapeHTML = (s) =>
@@ -13,6 +15,7 @@ const validColor = (s) => typeof s === "string" && /^#[\da-f]{6}$/i.test(s);
 const numeric = (x, digits = 1) =>
   Number.isFinite(x) ? x.toFixed(digits) : "—";
 const icons = {
+  camera: '<path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/>',
   orbit: '<ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="8"/><circle cx="20" cy="7" r="2" fill="currentColor"/>',
   reset: '<path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/>',
   collapse: '<path d="M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6"/>',
@@ -1347,18 +1350,12 @@ function canvasContext(canvas) {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   return { ctx, w: r.width, h: r.height };
 }
-let graphsDirty = true;
-function requestPaint(cameraOnly = false) {
-  if (cameraOnly !== true) graphsDirty = true;
+function requestPaint() {
   if (paintQueued || document.hidden) return;
   paintQueued = true;
   requestAnimationFrame(() => {
     paintQueued = false;
-    if (currentView === "studio") {
-      drawRoom();
-      if (graphsDirty && !document.fullscreenElement && !$("sound-controls").hidden) drawSurface();
-      graphsDirty = false;
-    }
+    if (currentView === "studio") drawRoom();
     if (currentView === "signal") drawHistory();
   });
 }
@@ -1366,7 +1363,6 @@ const resizeObserver = new ResizeObserver(requestPaint);
 resizeObserver.observe($("room-canvas"));
 resizeObserver.observe($("workshop"));
 resizeObserver.observe($("history-canvas"));
-resizeObserver.observe($("surface"));
 // Approximate distances from the controller, projected onto the 2042 × 770
 // panorama. Extra vertices follow the edges of the beam and window trim.
 const route = [
@@ -1508,7 +1504,7 @@ async function loadGarage() {
     const { createGarage } = await import("./garage.js");
     const context = spatialCanvas.getContext("webgl2", { antialias: false, alpha: false });
     if (!context) return cameraFallback();
-    workshop = createGarage(spatialCanvas, context, () => requestPaint(true));
+    workshop = createGarage(spatialCanvas, context, requestPaint);
     spatialCanvas.addEventListener("webglcontextlost", cameraFallback, { once: true });
     $("camera-mode").hidden = false;
     let use3D = true;
@@ -1592,100 +1588,13 @@ function drawRoom() {
   }
   ctx.restore();
 }
-// Last four seconds of band levels. The perspective grid interpolates the
-// six measured bands, with the latest sample nearest the viewer.
-const slices = [];
-function sampleSurface(levels) {
-  const now = performance.now();
-  while (slices.length && now - slices[0].time > 4000) slices.shift();
-  if (levels.length !== bandNames.length) {
-    slices.length = 0;
-    return;
-  }
-  if (slices.length && now - slices.at(-1).time < 80) return;
-  slices.push({
-    time: now,
-    levels: levels.map((v) => Number.isFinite(v) ? clamp(v, 0, 1) : 0),
-  });
-}
-
-function drawSurface() {
-  const c = canvasContext($("surface"));
-  if (!c) return;
-  const { ctx, w, h } = c;
-  ctx.clearRect(0, 0, w, h);
-  const colors = state?.settings?.frequency_style === "punch" ? punchColors : bandColors;
-  const gradient = ctx.createLinearGradient(0, 0, w, 0);
-  colors.forEach((color, i) => gradient.addColorStop((i + 0.5) / 6, color));
-  const now = slices.at(-1)?.time || 0;
-  $("surface-state").textContent = !slices.length ? "No signal"
-    : reducedMotion.matches ? "Current levels" : "4 s history";
-  const rows = reducedMotion.matches ? slices.slice(-1) : slices;
-  function project(x, value, depth) {
-    const zoom = 1 / (1 + depth * 0.44);
-    return [
-      w * (0.5 + (x - 0.5) * zoom),
-      h * (0.96 - (depth * 0.74 + Math.sqrt(value) * 0.63) * zoom),
-    ];
-  }
-  ctx.save();
-  ctx.strokeStyle = "#9cb8da24";
-  ctx.lineWidth = 0.8;
-  ctx.beginPath();
-  for (let i = 0; i <= 24; i++) {
-    ctx.moveTo(...project(i / 24, 0, 1));
-    ctx.lineTo(...project(i / 24, 0, 0));
-    ctx.moveTo(...project(0, 0, i / 24));
-    ctx.lineTo(...project(1, 0, i / 24));
-  }
-  ctx.stroke();
-  let previous;
-  for (const row of rows) {
-    const depth = (now - row.time) / 4000;
-    const values = [0, ...row.levels, 0];
-    const points = [];
-    // Anchor the six band centers above their meters, taper at the edges.
-    for (let j = 0; j <= 96; j++) {
-      const x = j / 96;
-      const u = x < 1 / 12 ? 12 * x : x > 11 / 12 ? 12 * x - 5 : 6 * x + 0.5;
-      const k = Math.min(6, Math.floor(u));
-      const mix = (1 - Math.cos(Math.PI * (u - k))) / 2;
-      points.push(project(x, values[k] * (1 - mix) + values[k + 1] * mix, depth));
-    }
-    const edge = new Path2D();
-    edge.moveTo(...points[0]);
-    for (let j = 1; j < points.length; j++) edge.lineTo(...points[j]);
-    const face = new Path2D(edge);
-    face.lineTo(...project(1, 0, 0));
-    face.lineTo(...project(0, 0, 0));
-    face.closePath();
-    ctx.globalAlpha = 0.2;
-    ctx.fillStyle = "#0c101b";
-    ctx.fill(face);
-    ctx.globalAlpha = 0.026;
-    ctx.fillStyle = gradient;
-    ctx.fill(face);
-    ctx.strokeStyle = gradient;
-    if (previous) {
-      ctx.globalAlpha = 0.42 * (1 - depth);
-      ctx.beginPath();
-      for (let j = 0; j <= 96; j += 2) {
-        ctx.moveTo(...previous[j]);
-        ctx.lineTo(...points[j]);
-      }
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 0.15 + 0.85 * (1 - depth);
-    if (depth === 0) {
-      ctx.shadowColor = "#a6bfff99";
-      ctx.shadowBlur = 10;
-      ctx.lineWidth = 2;
-    }
-    ctx.stroke(edge);
-    previous = points;
-  }
-  ctx.restore();
-}
+const sampleSurface = spectrumDisplay(
+  $("surface"),
+  canvasContext,
+  () => currentView === "studio" && !$("sound-controls").hidden,
+  () => state?.settings?.frequency_style === "punch" ? punchColors : bandColors,
+  reducedMotion,
+);
 
 function drawHistory() {
   const c = canvasContext($("history-canvas"));

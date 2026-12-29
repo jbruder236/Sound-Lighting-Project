@@ -68,6 +68,41 @@ async def main():
                 await first.mouse.up()
                 await expect(first.locator('#orbit-hint')).to_be_hidden()
                 await expect(first.locator('#exit-camera')).to_be_visible()
+                # A slow GPU should skip old poses and draw the latest one when it catches up.
+                stalled, resumed = await scene.evaluate("""async el => {
+                    const gl = el.getContext('webgl2');
+                    const draw = gl.drawElements;
+                    const frame = () => new Promise(requestAnimationFrame);
+                    let renders = 0;
+                    gl.drawElements = function(...args) {
+                      if (args[1] > 3000) renders++;
+                      return draw.apply(this, args);
+                    };
+                    gl.clientWaitSync = () => gl.TIMEOUT_EXPIRED;
+                    try {
+                      for (let i = 0; i < 7; i++) {
+                        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+                        await frame();
+                      }
+                      const stalled = renders;
+                      delete gl.clientWaitSync;
+                      for (let i = 0; i < 40 && stalled === renders; i++) await frame();
+                      return [stalled, renders];
+                    } finally {
+                      delete gl.clientWaitSync;
+                      delete gl.drawElements;
+                    }
+                }""")
+                assert stalled <= 2 and resumed > stalled, (stalled, resumed)
+                view = first.get_by_role('combobox', name='3D camera position')
+                await view.select_option('bench')
+                await expect(view).to_have_value('bench')
+                for key, name in [('3', 'bikes'), ('4', 'doorway'), ('1', 'aisle')]:
+                    await scene.press(key)
+                    await expect(view).to_have_value(name)
+                    await scene.press('Home')
+                    await expect(view).to_have_value(name)
+                    assert await scene.evaluate("el => el.getContext('webgl2').getError() === 0")
                 await first.locator('#zoom-in').click()
                 await first.locator('#zoom-out').click()
                 await scene.press('ArrowLeft')
@@ -118,6 +153,53 @@ async def main():
                 await first.locator('#sections_hz').dispatch_event('change')
                 await expect(second.locator('#sections_hz-value')).to_have_text('42 Hz')
                 await first.screenshot(path=results / 'studio-sound.png', full_page=True)
+                # A display preference stays local, including after a reload.
+                surface = first.locator('[data-display="surface"]')
+                stereo = first.locator('[data-display="stereo"]')
+                before = (await (await first.request.get(url + '/api/state')).json())['settings']
+                await expect(surface).to_have_attribute('aria-pressed', 'true')
+                await stereo.click()
+                await expect(first.locator('#surface-state')).to_have_text('Peak hold')
+                await expect(first.locator('#surface')).to_have_attribute('aria-label',
+                    'Six segmented frequency meters with amber peak markers, bass to highs.')
+                await expect(second.locator('#surface-state')).to_have_text('4 s history')
+                await first.screenshot(path=results / 'studio-stereo.png', full_page=True)
+                await first.reload()
+                await expect(stereo).to_have_attribute('aria-pressed', 'true')
+                await expect(first.locator('#surface-state')).to_have_text('Peak hold')
+                await first.emulate_media(reduced_motion='reduce')
+                await expect(first.locator('#surface-state')).to_have_text('Current levels')
+                await first.emulate_media(reduced_motion='no-preference')
+                await surface.click()
+                await expect(stereo).to_have_attribute('aria-pressed', 'false')
+                await expect(first.locator('#surface-state')).to_have_text('4 s history')
+                await expect(scene).to_be_visible()
+                assert (await (await first.request.get(url + '/api/state')).json())['settings'] == before
+                # Meter motion must not rebuild the static workshop between camera moves.
+                plots, rebuilds = await first.evaluate("""async () => {
+                    const plot = document.getElementById('surface').getContext('2d');
+                    const gl = document.getElementById('workshop').getContext('webgl2');
+                    const draw = gl.drawElements, clear = plot.clearRect;
+                    const frame = () => new Promise(requestAnimationFrame);
+                    await frame();
+                    let updates = 0, meshes = 0;
+                    gl.drawElements = function(...args) {
+                      if (args[1] > 3000) meshes++;
+                      return draw.apply(this, args);
+                    };
+                    plot.clearRect = function(...args) {
+                      updates++;
+                      return clear.apply(this, args);
+                    };
+                    try {
+                      for (let i=0; i<10; i++) await frame();
+                      return [updates, meshes];
+                    } finally {
+                      delete plot.clearRect;
+                      delete gl.drawElements;
+                    }
+                }""")
+                assert plots > 1 and rebuilds == 0, (plots, rebuilds)
                 # Tall monitors should show the live scene and the entire deck together.
                 for width, height in [(768, 1366), (900, 1600), (1080, 1920)]:
                     await first.set_viewport_size({'width': width, 'height': height})
@@ -293,7 +375,7 @@ async def main():
                 await expect(reopened.locator('#brightness-value')).to_have_text('0')
                 assert not errors, errors
                 await browser.close()
-            print('PASS: two timing windows, 3D orbit, zoom, reset, fullscreen, photo selection, WebGL fallback and loss, two-view sync, sliders, effects, colors, patterns, marching preset/speed/pause/drafts, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
+            print('PASS: two timing windows, four camera positions, GPU backpressure, spectrum styles, cached scene, 3D orbit, zoom, reset, fullscreen, photo selection, WebGL fallback and loss, two-view sync, sliders, effects, colors, patterns, marching preset/speed/pause/drafts, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
         finally:
             if server.returncode is None:
                 server.terminate()

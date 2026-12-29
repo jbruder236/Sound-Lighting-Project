@@ -58,7 +58,9 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_static_assets_are_offline_and_allowlisted(self):
         for route in ('/', '/app.js', '/style.css', '/favicon.svg', '/garage.webp',
-                      '/garage.js', '/workshop.js', '/vendor/three.module.min.js', '/vendor/three.core.min.js'):
+                      '/garage.js', '/workshop.js', '/lighting.js', '/model.js', '/street.js',
+                      '/bikes.js', '/details.js', '/spectrum-display.js',
+                      '/vendor/three.module.min.js', '/vendor/three.core.min.js'):
             response = await self.client.get(route)
             self.assertEqual(response.status, 200)
             self.assertIn("frame-ancestors 'none'", response.headers['Content-Security-Policy'])

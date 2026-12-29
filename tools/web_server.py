@@ -200,6 +200,9 @@ def create_app(backend):
     # Explicit allowlist; no directory traversal or access to repository files.
     for route, name in [('/', 'index.html'), ('/app.js', 'app.js'), ('/style.css', 'style.css'),
                         ('/favicon.svg', 'favicon.svg'), ('/garage.webp', 'garage.webp'),
+                        ('/spectrum-display.js', 'spectrum-display.js'),
+                        ('/model.js', 'model.js'), ('/lighting.js', 'lighting.js'),
+                        ('/bikes.js', 'bikes.js'), ('/street.js', 'street.js'), ('/details.js', 'details.js'),
                         ('/garage.js', 'garage.js'), ('/workshop.js', 'workshop.js'),
                         ('/vendor/three.module.min.js', 'vendor/three.module.min.js'),
                         ('/vendor/three.core.min.js', 'vendor/three.core.min.js')]:
