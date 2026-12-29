@@ -12,7 +12,13 @@
   a timing sample in Signal to compare connections or speaker outputs.
 - Rebuild the Three.js garage from the installation’s layout. Four camera
   positions show the exposed bike frame, the red tourer, the workbench and
-  the driveway. Keep the original panorama and automatic WebGL fallback.
+  the driveway. Use 3D throughout, with a taller view on portrait displays.
+  Widen the aisle, fit the ladder against the studs, and hang the heater
+  level from its joist. Keep strip inspection and controls available during
+  WebGL loss and redraw the room when the context returns.
+- Give Flow its own speed control. Limit color travel to 16% of the strip per
+  second by default, adjust between 5% and 28%, and hold the glow through
+  short gaps between notes. Preserve the capture and LED cadence.
 - Model the bend in the LED run above the window. Separate individual strip
   commands from their near and far reflections. Cache lighting between moves
   and refine large views when the camera settles.

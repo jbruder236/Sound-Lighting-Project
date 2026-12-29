@@ -129,7 +129,9 @@ class SceneTests(unittest.TestCase):
             punch.update(now, features)
             sections.update(now, features)
             state.update(now, features['rms'], fast=True)
-        effects = [punch.frame(100, features, state.gain),
+        flow = lighting.Flow(100)
+        flow.update(1 / 60, features)
+        effects = [punch.frame(100, features, state.gain), flow.frame(),
                    sections.frame(100, 100, state.gain),
                    lighting.frame(100, now, state)]
         warble = lighting.Warble()

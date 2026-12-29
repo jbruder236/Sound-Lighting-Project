@@ -849,7 +849,7 @@ function sportTourer(m) {
     oval(s * 0.244, 0.78, 0.704, 0.018, 0.028, 0.055, 0xff7514, paint.tailLens, [0, -0.23 * s, 0.11]);
 }
 
-export function bikes(m) {
-  m.group([-1.035, 0.0002, 0.823], [0, 2.84, -0.105], () => inlineFour(m));
+export function bikes(m, wallOffset = 0) {
+  m.group([-1.035 - wallOffset, 0.0002, 0.823], [0, 2.84, -0.105], () => inlineFour(m));
   m.group([-0.165, 0.0004, -1.82], [0, -0.295, -0.137], () => sportTourer(m));
 }

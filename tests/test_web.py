@@ -57,14 +57,14 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
                                        headers=HEADERS if headers is None else headers)
 
     async def test_static_assets_are_offline_and_allowlisted(self):
-        for route in ('/', '/app.js', '/style.css', '/favicon.svg', '/garage.webp',
+        for route in ('/', '/app.js', '/style.css', '/favicon.svg',
                       '/garage.js', '/workshop.js', '/lighting.js', '/model.js', '/street.js',
                       '/bikes.js', '/details.js', '/spectrum-display.js',
                       '/vendor/three.module.min.js', '/vendor/three.core.min.js'):
             response = await self.client.get(route)
             self.assertEqual(response.status, 200)
             self.assertIn("frame-ancestors 'none'", response.headers['Content-Security-Policy'])
-        for route in ('/tools/web_server.py', '/AGENTS.md', '/.git/config', '/missing'):
+        for route in ('/garage.webp', '/tools/web_server.py', '/AGENTS.md', '/.git/config', '/missing'):
             self.assertEqual((await self.client.get(route)).status, 404)
 
     async def test_valid_write_preserves_other_fields_and_survives_restart(self):
@@ -77,6 +77,16 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fresh.settings().brightness, 0)
         self.assertEqual(len(fresh.status()['strip_preview']), 100)
         self.assertEqual(set(fresh.status()['strip_preview']), {'#000000'})
+
+    async def test_flow_pace_is_independent_and_persists_for_the_next_session(self):
+        response = await self.patch({'behavior': 'sound', 'frequency_style': 'flow', 'flow_speed': 9})
+        self.assertEqual(response.status, 200)
+        snapshot = await response.json()
+        self.assertEqual(snapshot['status']['flow_speed'], 9)
+        self.assertEqual(snapshot['settings']['brightness'], 178)
+        self.assertEqual(snapshot['settings']['punch'], 50)
+        self.assertEqual(len(set(snapshot['status']['strip_preview'])), 100)
+        self.assertEqual(DemoBackend(self.backend.config).settings().flow_speed, 9)
 
     async def test_preset_and_scroll_speed_are_persistent_shared_state(self):
         snapshot = await self.state()
@@ -152,7 +162,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         before = self.backend.config.read_text()
         for changes in ({'brightness': -1}, {'brightness': True}, {'brightness': 256},
                         {'scene': 'missing'}, {'scene': []}, {'color': '<script>'},
-                        {'sections_hz': 4}, {'frequency_style': 'bogus'},
+                        {'flow_speed': 29}, {'flow_speed': 4}, {'sections_hz': 4}, {'frequency_style': 'bogus'},
                         {'sequence_speed': 12.1}, {'sequence_speed': True},
                         {'combos': []}, {'command': 'shutdown'}):
             self.assertEqual((await self.patch(changes)).status, 400, changes)

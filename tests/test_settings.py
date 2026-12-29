@@ -10,6 +10,17 @@ from settings import Settings, SettingsWatcher, atomic_json, read_settings
 
 
 class SettingsTests(unittest.TestCase):
+    def test_flow_speed_round_trip_and_migration(self):
+        self.assertEqual(Settings.parse({'punch': 82, 'color_delta': 90}).flow_speed, 16)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'settings.json'
+            for speed in (5, 16, 28):
+                atomic_json(path, asdict(Settings.parse({'flow_speed': speed})))
+                self.assertEqual(read_settings(path).flow_speed, speed)
+        for speed in (0, 4, 29, True, 12.5, '16', None):
+            with self.subTest(speed=speed), self.assertRaises(ValueError):
+                Settings.parse({'flow_speed': speed})
+
     def test_sections_rate_bounds_defaults_and_saved_settings(self):
         self.assertEqual(Settings.parse({'color_delta': 90}).sections_hz, 10)
         for hz in (5, 10, 20, 60):

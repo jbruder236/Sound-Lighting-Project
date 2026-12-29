@@ -55,9 +55,10 @@ async def main():
                 await expect(second.locator('#viewers')).to_have_text('2 views in sync')
                 scene = first.locator('#workshop')
                 await expect(scene).to_be_visible()
-                await expect(first.locator('#spatial')).to_have_attribute('aria-pressed', 'true')
-                await expect(second.locator('#garage-photo')).to_be_visible()
-                await expect(second.locator('#camera-mode')).to_be_hidden()
+                await expect(first.locator('#camera-mode, #garage-photo, #room-canvas')).to_have_count(0)
+                await expect(second.locator('#garage-notice')).to_contain_text('WebGL 2')
+                await expect(second.locator('#expand-garage')).to_be_hidden()
+                await expect(second.locator('#mini-strip > span')).to_have_count(100)
                 before = (await (await first.request.get(url + '/api/state')).json())['settings']
                 await first.screenshot(path=results / 'studio-desktop.png', full_page=True)
                 await first.locator('#expand-garage').click()
@@ -94,14 +95,14 @@ async def main():
                     }
                 }""")
                 assert stalled <= 2 and resumed > stalled, (stalled, resumed)
-                view = first.get_by_role('combobox', name='3D camera position')
-                await view.select_option('bench')
-                await expect(view).to_have_value('bench')
+                camera = first.get_by_role('combobox', name='3D camera position')
+                await camera.select_option('bench')
+                await expect(camera).to_have_value('bench')
                 for key, name in [('3', 'bikes'), ('4', 'doorway'), ('1', 'aisle')]:
                     await scene.press(key)
-                    await expect(view).to_have_value(name)
+                    await expect(camera).to_have_value(name)
                     await scene.press('Home')
-                    await expect(view).to_have_value(name)
+                    await expect(camera).to_have_value(name)
                     assert await scene.evaluate("el => el.getContext('webgl2').getError() === 0")
                 await first.locator('#zoom-in').click()
                 await first.locator('#zoom-out').click()
@@ -112,20 +113,9 @@ async def main():
                 await first.locator('#reset-camera').click()
                 await first.locator('#exit-camera').click()
                 await first.wait_for_function("() => !document.fullscreenElement")
-                await first.locator('#photo').click()
-                await expect(scene).to_be_hidden()
                 assert (await (await first.request.get(url + '/api/state')).json())['settings'] == before
-                # The image and LED overlay must stay aligned in both views.
-                photo = first.locator('#garage-photo')
-                await photo.evaluate('img => img.decode()')
-                assert await photo.evaluate('img => img.naturalWidth === 2042 && img.naturalHeight === 770')
-                overlay = first.locator('#room-canvas')
-                assert await overlay.bounding_box() == await photo.bounding_box()
-                await first.locator('#expand-garage').click()
-                await first.wait_for_function("() => document.fullscreenElement?.id === 'garage'")
-                assert await overlay.bounding_box() == await photo.bounding_box()
-                await first.locator('#garage').click()
-                await first.wait_for_function("() => !document.fullscreenElement")
+                # A preference saved by an older studio must not hide the 3D view.
+                await first.evaluate("localStorage.setItem('studio.camera', 'photo')")
                 # Preview orientation is local and never changes the controller.
                 direction = first.locator('#direction')
                 before = (await (await first.request.get(url + '/api/state')).json())['settings']
@@ -134,8 +124,6 @@ async def main():
                 await expect(first.locator('#mini-strip')).to_have_attribute('dir', 'ltr')
                 await first.reload()
                 await expect(direction).to_have_text('Window → Bench')
-                await expect(first.locator('#photo')).to_have_attribute('aria-pressed', 'true')
-                await first.locator('#spatial').click()
                 await expect(scene).to_be_visible()
                 await expect(first.locator('#mini-strip > span')).to_have_count(100)
                 assert (await (await first.request.get(url + '/api/state')).json())['settings'] == before
@@ -147,7 +135,13 @@ async def main():
                 await expect(first.locator('#brightness-value')).to_have_text('51')
                 await first.locator('[data-mode="sound"]').click()
                 await expect(second.locator('#sound-controls')).to_be_visible()
+                await expect(first.locator('#flow_speed-value')).to_have_text('16%/s')
+                await first.locator('#flow_speed').fill('11')
+                await first.locator('#flow_speed').dispatch_event('change')
+                await expect(second.locator('#flow_speed-value')).to_have_text('11%/s')
+                await expect(second.locator('#brightness-value')).to_have_text('51')
                 await first.locator('[data-effect="sections"]').click()
+                await expect(second.locator('#flow-control')).to_be_hidden()
                 await expect(second.locator('#sections-control')).to_be_visible()
                 await first.locator('#sections_hz').fill('42')
                 await first.locator('#sections_hz').dispatch_event('change')
@@ -201,12 +195,25 @@ async def main():
                 }""")
                 assert plots > 1 and rebuilds == 0, (plots, rebuilds)
                 # Tall monitors should show the live scene and the entire deck together.
-                for width, height in [(768, 1366), (900, 1600), (1080, 1920)]:
+                await first.locator('[data-effect="flow"]').click()
+                await expect(first.locator('#flow-control')).to_be_visible()
+                await expect(first.locator('#flow_speed-value')).to_have_text('11%/s')
+                for width, height in [(768, 1366), (900, 1600), (1080, 1800), (1080, 1920)]:
                     await first.set_viewport_size({'width': width, 'height': height})
                     await expect(first.locator('#studio-bands')).to_be_in_viewport(ratio=1)
-                    assert (await scene.bounding_box())['width'] > width * .93
-                    assert await scene.bounding_box() == await first.locator('#garage').bounding_box()
+                    await expect(first.locator('#flow_speed')).to_be_in_viewport(ratio=1)
+                    rect = await scene.bounding_box()
+                    assert rect['width'] > width * .93 and rect['height'] >= height * .28
+                    assert rect == await first.locator('#garage').bounding_box()
                     assert not await first.evaluate('document.documentElement.scrollWidth > innerWidth')
+                    if width == 1080:
+                        assert await first.evaluate('document.documentElement.scrollHeight <= innerHeight')
+                await first.screenshot(path=results / 'studio-portrait.png', full_page=True)
+                await first.locator('#expand-garage').click()
+                await first.wait_for_function("() => document.fullscreenElement?.id === 'garage'")
+                await expect(scene).to_have_css('height', '1920px')
+                await first.locator('#exit-camera').click()
+                await first.wait_for_function("() => !document.fullscreenElement")
                 await expect(first.locator('#surface-state')).to_have_text('4 s history')
                 await first.emulate_media(reduced_motion='reduce')
                 await expect(first.locator('#surface-state')).to_have_text('Current levels')
@@ -344,18 +351,24 @@ async def main():
                 await first.locator('[data-brightness="0"]').click()
                 await expect(second.locator('#brightness-value')).to_have_text('0')
                 await expect(scene).to_be_visible()
-                # Losing a context must leave the photo and all controls usable.
-                await scene.evaluate("el => el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
-                await expect(photo).to_be_visible()
-                await expect(first.locator('#camera-mode')).to_be_hidden()
-                await first.wait_for_function("""() => {
-                    const canvas = document.getElementById('room-canvas');
-                    return !canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
-                        .data.some(value => value !== 0);
+                # A lost context leaves strip control, inspection and blackout usable.
+                await scene.evaluate("""el => {
+                    window.testContext = el.getContext('webgl2').getExtension('WEBGL_lose_context');
+                    window.testContext.loseContext();
                 }""")
+                await expect(first.locator('#garage-notice')).to_contain_text('3D paused')
+                await expect(scene).to_be_hidden()
+                await expect(first.locator('#expand-garage')).to_be_hidden()
                 await first.locator('#inspect-strip').click()
                 await expect(first.locator('#full-strip > span.off')).to_have_count(100)
                 await first.keyboard.press('Escape')
+                await first.evaluate('window.testContext.restoreContext()')
+                await expect(scene).to_be_visible(timeout=10000)
+                await expect(first.locator('#garage-notice')).to_be_hidden()
+                await scene.press('2')
+                await expect(camera).to_have_value('bench')
+                await first.screenshot(path=results / 'studio-restored.png')
+                assert await scene.evaluate("el => el.getContext('webgl2').getError() === 0")
 
                 # Closing every tab leaves persisted state and the service alive.
                 await first.close()
@@ -375,7 +388,7 @@ async def main():
                 await expect(reopened.locator('#brightness-value')).to_have_text('0')
                 assert not errors, errors
                 await browser.close()
-            print('PASS: two timing windows, four camera positions, GPU backpressure, spectrum styles, cached scene, 3D orbit, zoom, reset, fullscreen, photo selection, WebGL fallback and loss, two-view sync, sliders, effects, colors, patterns, marching preset/speed/pause/drafts, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
+            print('PASS: two timing windows, four camera positions, GPU backpressure, spectrum styles, cached scene, 3D orbit, zoom, reset, fullscreen, 3D only, WebGL loss and recovery, Flow speed, two-view sync, sliders, effects, colors, patterns, marching preset/speed/pause/drafts, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
         finally:
             if server.returncode is None:
                 server.terminate()

@@ -67,7 +67,15 @@ White exposes its warm/cool RGB tint; a custom color exposes a native color
 picker and a hex field. Choosing a palette in the library switches to Ambient.
 
 **Sound** exposes Flow, Warble, Punch, and Sections with illustrated motion
-cards and six frequency bands. Punch has an intensity slider. Sections has a
+cards and six frequency bands. **Flow speed** limits how far colors can travel
+in one second. The default of **16%/s** works out to about 16 groups per
+second on a 100-group strip. Try 8–12%/s for less movement or 20–24%/s for
+more. Speed changes are saved across windows and leave brightness, audio
+analysis and the other effects alone. Deploy the updated settings reader
+and `flow.py` to both hosts before using the slider. Older versions reject
+the `flow_speed` field in saved settings.
+
+Punch has an intensity slider. Sections has a
 5–60 Hz sample rate control. Sound dims in silence. It retains the selected
 ambient palette for the engine's existing missing-FFT fallback.
 
@@ -151,10 +159,11 @@ heater, work lamps and light from outside are part of the scenery.
 | Recenter the selected camera | Reset arrow | Home |
 | Leave full screen | Exit icon | Escape |
 
-**Photo** restores the installation panorama reconstructed from video frames.
-Photo uses image brightness to model reflected light. Click the full-screen
-photo or press Escape to return. The browser saves the choice of 3D or Photo
-locally and uses Photo if WebGL 2 is unavailable or its context is lost.
+The 3D garage uses WebGL 2. On a 1080 × 1920 portrait screen the scene,
+slider controls and spectrum share one view. Full screen adjusts the camera
+lens to the taller frame. If WebGL is unavailable, the compact strip,
+inspector and controls still work. When the browser restores a lost graphics
+context, Studio rebuilds the lighting and resumes the current camera.
 Camera movements stay in the browser. They never change an LED command.
 
 After upgrading an earlier Studio, restart `sound-lighting-web.service` and
@@ -213,8 +222,9 @@ Open **http://127.0.0.1:8766**. A persistent banner labels all light and audio a
 simulated. Demo uses its own settings file under
 `~/.local/state/sound-lighting/web-demo.json` (or `$XDG_STATE_HOME`), never
 connects over SSH, and never touches actual lighting settings. Override its
-file with `--demo-state /tmp/studio-demo.json`. The demo explores UI behavior;
-it does not reproduce the engine's DSP algorithms or exact timing.
+file with `--demo-state /tmp/studio-demo.json`. Flow uses the same color
+renderer as the Pi, driven by simulated band levels. The other effects,
+audio source and timing readouts are illustrative.
 
 ## How the shared backend works
 
@@ -282,7 +292,8 @@ rejection, malformed settings, body limits, request-origin protections, asset
 isolation, and bounded queues. Graphics tests cover meter response, the
 history limit, camera clearance, geometry, reflected color and blackout.
 Browser checks exercise all cameras, both spectrum modes, simulated GPU
-stalls, WebGL loss, photo fallback, the main workflows, conflict handling,
-390/768/1024-pixel layouts, all-block blackout, closing and reopening views,
+stalls, WebGL loss and recovery, controls without WebGL, Flow speed sync,
+conflict handling, phone and portrait layouts up to 1080 × 1920,
+all-block blackout, closing and reopening views,
 and backend restart and reconnection. Browser screenshots are written to
 the ignored `test-results/` directory.

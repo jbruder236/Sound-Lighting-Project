@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BandMotion } from "../web/spectrum-display.js";
-import { buildWorkshop, route } from "../web/workshop.js";
+import { buildWorkshop, route, heaterCenter } from "../web/workshop.js";
 import { paint } from "../web/model.js";
 import { fillStrip, views, setOrbit } from "../web/garage.js";
 import { Triangle, Vector3 } from "../web/vendor/three.module.min.js";
@@ -74,7 +74,7 @@ test("garage has a connected bench-to-window run and finite indexed surfaces", (
     route.map((p) => p[0]),
     [0, 0.15, 0.64, 0.84, 1],
   );
-  assert.ok(bench[1] > 0 && down[1] < 0);
+  assert.ok(bench[1] > 0 && down[1] < 0 && up[1] - across[1] > 4.1);
   assert.ok(bench[2] < up[2] && down[2] < turn[2]);
   assert.equal(up[2], across[2]);
   assert.equal(across[2], turn[2]);
@@ -101,6 +101,36 @@ test("garage has a connected bench-to-window run and finite indexed surfaces", (
     close(shoulder, 1);
     model.dispose();
   }
+});
+
+test("heater stays level across its joist and both ladder feet sit on the slab", () => {
+  const model = buildWorkshop();
+  const { position, paint: ink } = model.attributes;
+  const [cx, cy, cz] = heaterCenter;
+  const ends = [[], []],
+    shoes = [[], []],
+    tray = [];
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i);
+    if (ink.getW(i) === paint.heater) {
+      assert.ok(y < cy && Math.abs(z - cz) < 0.08);
+      ends[Number(x > cx)].push(y);
+    }
+    if (x < -1.5 && z > -2.45 && z < -1.91 && ink.getW(i) === paint.rubber) {
+      if (y < 0.075) shoes[Number(z > -2.175)].push([x, y]);
+      if (y > 1.75) tray.push(x);
+    }
+  }
+  assert.ok(ends[0].length && ends[1].length && tray.length);
+  close(Math.min(...ends[0]), Math.min(...ends[1]));
+  close(Math.max(...ends[0]), Math.max(...ends[1]));
+  for (const foot of shoes) {
+    close(Math.min(...foot.map(([, y]) => y)), 0);
+    assert.ok(Math.min(...foot.map(([x]) => x)) > Math.max(...tray) + 0.2);
+  }
+  model.dispose();
 });
 
 test("orbit limits clear nearby objects, including the coupe in the driveway", () => {

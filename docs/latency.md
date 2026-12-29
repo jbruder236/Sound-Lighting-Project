@@ -45,14 +45,41 @@ SSH reconnects and zero capture retries. The sender count can include
 old frames discarded while the initial SSH session connects. These counters
 are separate from frames skipped during playback.
 
-**Color response.** A separate synthetic test stepped from the blue band to
-the red band at constant RMS 0.1 after two seconds at 60 Hz. With Flow’s amount
-of 45 and pixel smoothing enabled, the center pixel crossed 10% of the hue
-distance in **67 ms** and the midpoint in **233 ms**. The previous values were
-133 ms and 450 ms. With **Punch at 80%**, the new midpoint was **117 ms**.
-Try this if you want quicker color changes with more contrast. The
-[regression test](../tests/test_punch.py) measures the effect in isolation.
-First visible change depends on the sound and effect.
+## Flow response
+
+Flow now responds to the current FFT while limiting how far each color
+boundary can move. With a mixed spectrum switching to bass at constant RMS,
+88 of 100 group commands changed on the first 60 Hz tick at 80% brightness.
+A sustained note takes longer to spread. At the default speed, a boundary can
+cover at most 16% of the strip in one second. See the
+[response tests](../tests/test_flow.py) and [Flow settings](spectrum.md#flow--warble--punch).
+
+Two sets of six-band readings (3,916 and 2,535 frames) were replayed separately
+at 60 Hz through the former fixed 45% Punch path and through Flow at 16%/s.
+For each group and adjacent frame pair, the largest absolute R, G or B change
+was measured as a fraction of the full channel range, after sound normalization
+and before master brightness and integer rounding. The two runs were pooled
+without a transition between them.
+
+| Measurement | Former Flow | Current Flow |
+| --- | ---: | ---: |
+| Channel change per group, median | 1.02% | 0.39% |
+| Channel change per group, 95th percentile | 4.79% | 1.01% |
+| Channel change per group, maximum | 12.74% | 2.26% |
+| Hue speed, 95th percentile | 181°/s | 37°/s |
+
+On the Pi 4, a separate synthetic benchmark of 600 frames for 100 groups
+measured median color calculation time of 4.32 ms before and 0.95 ms after
+(4.63 and 1.19 ms at the 95th percentile). It included the shared Punch
+state update, color generation, applicable filters and normalization.
+It excluded capture, scheduling, LED transmission and disk writes.
+
+A 52-second live check after deployment showed a median 59.8 fps and
+59.7 distinct FFT frames/s. The selected frame's time from Pi receipt to
+render start was 23.9 ms at the median and 39.4 ms at the 95th percentile.
+Network conditions varied between runs. These observations describe commands
+and timing inside the renderer. Physical light output and synchronization
+with a speaker require a separate measurement.
 
 ## Reading Signal
 
@@ -105,7 +132,9 @@ No test sound plays and pinning does not change any settings.
 For an existing installation, back up local edits and update matching revisions
 of the laptop and Pi code. Keep the Pi service’s existing output, group count
 and configuration paths. The Pi changes are in `tools/spectrum_receiver.py`
-and `RpiLightStripCodes/{addy_bluetooth,punch,spectrum}.py`. The laptop needs
+and `RpiLightStripCodes/{addy_bluetooth,flow,punch,settings,spectrum}.py`.
+Install `flow.py` alongside `settings.py` on both hosts and update
+`tools/lights.py` for the optional `flow-speed` command. The laptop needs
 the publisher, health and web tools along with the whole `web/` directory,
 including its local Three.js modules.
 
@@ -115,6 +144,10 @@ On the laptop run the following to reconnect the receiver and reload Studio.
 ```sh
 systemctl --user restart sound-lighting-spectrum.service sound-lighting-web.service
 ```
+
+For a Flow-only update to an existing low-latency installation, leave
+the spectrum publisher running. Restart the Pi LED service and the laptop
+web service so their settings readers agree.
 
 Refresh open Studio tabs once. Check **Signal** for the expected output,
 fresh FFT frames and a moving receipt-to-render reading in Sound mode.

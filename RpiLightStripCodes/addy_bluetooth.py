@@ -18,6 +18,7 @@ from settings import VERSION, SCENES, Settings, SettingsWatcher, atomic_json, re
 from spectrum import SpectrumReader, HUES
 from colors import white_rgb
 from sequences import DEFAULT_COMBOS, SequenceMotion, sequence_pixels
+from flow import Flow
 from punch import Punch, smooth_pixels
 from warble import Warble
 from sections import Sections
@@ -52,8 +53,9 @@ class LightState:
         self.envelope = self.mix = 0.0
         self.mode = 'idle'
         self.gain = 1.0
+        self.last_sound = -math.inf
 
-    def update(self, now, rms, behavior='sound', fast=False):
+    def update(self, now, rms, behavior='sound', fast=False, flow=False):
         dt = max(0.0, min(0.25, now - self.last_update))
         self.last_update = now
         self.mode = 'idle' if behavior == 'idle' else 'sound' if rms >= self.threshold else 'quiet'
@@ -63,7 +65,14 @@ class LightState:
         self.envelope += (level - self.envelope) * (1 - math.exp(-dt / tau))
         gain = 0.08 if self.mode == 'quiet' else 1.0
         gain_tau = 0.22 if gain < self.gain else 1.0
-        if fast:
+        if self.mode == 'sound':
+            self.last_sound = now
+        if flow:
+            # Don't blink between notes or ramp up on a single noisy frame.
+            if self.mode == 'quiet' and now - self.last_sound < .16:
+                gain = self.gain
+            gain_tau = .30 if gain < self.gain else .14
+        elif fast:
             gain_tau = .1 if gain < self.gain else .06
         self.gain += (gain - self.gain) * (1 - math.exp(-dt / gain_tau))
         target = float(self.mode == 'sound')
@@ -307,6 +316,9 @@ def main():
             initialized = True
         start = time.monotonic()
         state = LightState(start, initial.threshold)
+        if initial.behavior == 'sound' and initial.frequency_style == 'flow':
+            state.gain = .08
+        flow = None
         punch = Punch(start)
         warble = Warble()
         sections = Sections(start, args.count, initial.sections_hz)
@@ -338,7 +350,8 @@ def main():
             max_rms = max(max_rms, rms)
             previous_mode = state.mode
             fast = config.behavior == 'sound'
-            state.update(now, rms, behavior=config.behavior, fast=fast)
+            flow_mode = fast and config.frequency_style == 'flow'
+            state.update(now, rms, behavior=config.behavior, fast=fast, flow=flow_mode)
             if state.mode != previous_mode:
                 print(f'Mode: {state.mode} (RMS={rms:.4f}).', flush=True)
             punch.update(now, features, config.threshold,
@@ -355,20 +368,36 @@ def main():
                                                      config.sequence_speed if sequence_active else 0.)
             marching = sequence_active and config.sequence_speed > 0
             if strip is not None:
-                pixels = (sections.frame(pixel_count, args.count, state.gain) if section_mode else
-                          punch.frame(pixel_count, features, state.gain)
-                          if fast and features and state.mode != 'idle' else
-                          frame(pixel_count, now - start, state, render_scene,
-                                config.color, config.white, features,
-                                config.selected_combo, args.count, sequence_offset))
-                if fast and features and state.mode != 'idle' and config.frequency_style == 'warble':
-                    pixels = warble.frame(pixels, args.count)
-                desired = np.array(pixels, dtype=float)
-                # Whole-block marching must retain its colors, including black
-                # gaps. The ambient RGB low-pass would smear a short pattern.
-                # Master brightness still uses the normal fade below.
-                previous_pixels = desired if marching else smooth_pixels(previous_pixels, desired, dt,
-                    fast=bool(fast and features and state.mode != 'idle'), quiet=state.mode == 'quiet')
+                if flow_mode and features:
+                    if flow is None:
+                        flow = Flow(pixel_count)
+                        flow_start = now
+                        entry = (absolute_sound_pixels(previous_pixels, 1.)
+                                 if previous_pixels is not None else None)
+                    flow.update(dt, features, config.threshold, config.flow_speed)
+                    previous_pixels = np.asarray(flow.frame())
+                    # Crossfade only when switching effects or regaining FFT.
+                    # Steady Flow already eases motion in strip coordinates.
+                    if entry is not None:
+                        t = min(1., (now - flow_start) / .45)
+                        previous_pixels = entry + (previous_pixels - entry) * (t * t * (3 - 2 * t))
+                        if t == 1.:
+                            entry = None
+                else:
+                    flow = None
+                    if section_mode:
+                        pixels = sections.frame(pixel_count, args.count, state.gain)
+                    elif fast and features:
+                        pixels = punch.frame(pixel_count, features, state.gain)
+                        if config.frequency_style == 'warble':
+                            pixels = warble.frame(pixels, args.count)
+                    else:
+                        pixels = frame(pixel_count, now - start, state, render_scene, config.color,
+                                       config.white, features, config.selected_combo, args.count, sequence_offset)
+                    desired = np.array(pixels, dtype=float)
+                    # Marching preserves whole groups and black gaps.
+                    previous_pixels = desired if marching else smooth_pixels(
+                        previous_pixels, desired, dt, fast=bool(fast and features), quiet=state.mode == 'quiet')
                 # Normalize after RGB smoothing so color transitions and music
                 # volume cannot multiply down the user's brightness setting.
                 display_pixels = (absolute_sound_pixels(previous_pixels, state.gain)
@@ -393,6 +422,7 @@ def main():
                         'mode': state.mode, 'behavior': config.behavior, 'color': config.color,
                         'white': config.white, 'color_source': config.color_source,
                         'frequency_style': config.frequency_style,
+                        'flow_speed': config.flow_speed,
                         'punch': config.punch,
                         'color_delta': config.color_delta,
                         'sections_hz': config.sections_hz,

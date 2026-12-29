@@ -162,7 +162,7 @@ class Dashboard(App):
         yield Footer()
 
     def on_mount(self):
-        for name, tip in dict(flow='Flow · responsive musical colors, balanced at 45%', warble='Warble · Flow with gentle ripples from the center of each strip', punch='Punch · musical colors with adjustable intensity', sections='Sections · smooth musical color contours traveling along each strip').items():
+        for name, tip in dict(flow='Flow · broad, softly moving bands of color', warble='Warble · gentle ripples from the center of each strip', punch='Punch · musical colors with adjustable intensity', sections='Sections · smooth musical color contours traveling along each strip').items():
             self.query_one('#frequency-' + name).tooltip = tip
         self.query_one('#wave').tooltip = '20-second rolling RMS average at half-height · twice average at the top · numeric RMS unchanged'
         self.query_one('#timing-stats').tooltip = ('Now / moving average over the last 10 seconds of observed samples. '
@@ -237,7 +237,7 @@ class Dashboard(App):
         self.query_one('#standby-preview').display = not sound
         for value in ('flow', 'warble', 'punch', 'sections'):
             self.query_one('#frequency-' + value, Button).variant = 'primary' if config.frequency_style == value else 'default'
-        self.query_one('#effect-hint', Static).update(dict(flow='Smooth color', warble='Center-out ripples', punch='Adjustable contrast', sections=f'Blended colors · {config.sections_hz} samples/s')[config.frequency_style])
+        self.query_one('#effect-hint', Static).update(dict(flow=f'Smooth color · {config.flow_speed}%/s max', warble='Center-out ripples', punch='Adjustable contrast', sections=f'Blended colors · {config.sections_hz} samples/s')[config.frequency_style])
         for name in ('spectrum-pane', 'stats-panel', 'monitor'):
             self.query_one('#' + name).display = sound
         self.query_one('#telemetry-column').display = sound

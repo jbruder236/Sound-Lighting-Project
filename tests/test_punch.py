@@ -74,15 +74,15 @@ class PunchTests(unittest.TestCase):
         self.assertTrue(0 < punch.amount < 100)  # Slider edits glide, not jump.
 
     def test_fast_steps_are_smoothed_but_arrive_much_sooner(self):
-        fast = flow = np.zeros((100, 3))
+        fast = ambient = np.zeros((100, 3))
         desired = np.full((100, 3), 255.)
         first = smooth_pixels(fast, desired, 1/60, fast=True)
         self.assertTrue(0 < first[0, 0] < 255)
         for _ in range(6):
             fast = smooth_pixels(fast, desired, 1/60, fast=True)
-            flow = smooth_pixels(flow, desired, 1/60)
+            ambient = smooth_pixels(ambient, desired, 1/60)
         self.assertGreater(fast[0, 0], 235)
-        self.assertLess(flow[0, 0], 40)
+        self.assertLess(ambient[0, 0], 40)
         for _ in range(18):
             fast = smooth_pixels(fast, np.zeros_like(fast), 1/60, fast=True)
         self.assertLess(fast[0, 0], 10)
@@ -120,7 +120,7 @@ class PunchTests(unittest.TestCase):
         self.assertEqual(len(set(hues)), 6)
         self.assertLess(max(map(max, punch.frame(100, {'bands': [0]*6}, 1))), 10)
 
-    def test_fast_controls_and_flow_still_ease_transitions(self):
+    def test_fast_controls_and_warble_base_still_ease_transitions(self):
         self.assertEqual(master_brightness(250, 0, 1/60), 0)
         self.assertTrue(0 < master_brightness(0, 200, 1/60) < 50)
         self.assertGreater(master_brightness(0, 200, .3), 180)
@@ -132,7 +132,7 @@ class PunchTests(unittest.TestCase):
             punch.update(i/60, {'rms': .1, 'bands': [0,0,1,0,0,0]}, amount=45)
         self.assertTrue(.6 < punch.bands[2] < .7)
 
-    def test_flow_and_vivid_punch_blue_to_red_response(self):
+    def test_warble_base_and_vivid_punch_blue_to_red_response(self):
         # Follow one center pixel through hue limiting, RGB easing and the
         # final brightness normalization. Times are ticks from the band change.
         for amount, low, high in [(45, 12, 16), (80, 5, 9)]:

@@ -1,5 +1,5 @@
 import * as T from "./vendor/three.module.min.js";
-import { buildWorkshop, route } from "./workshop.js";
+import { buildWorkshop, route, wallOffset } from "./workshop.js";
 import { bakedRoom } from "./lighting.js";
 import { details } from "./details.js";
 
@@ -176,25 +176,25 @@ export const views = {
     arc: 0.355,
     low: -0.144,
     high: 0.19,
-    width: 0.993,
+    width: 1.047,
   },
   bench: {
-    focus: [1.684, 1.394, 0.386],
-    radius: 2.146,
+    focus: [1.684 + wallOffset, 1.416, 0.386],
+    radius: 2.258,
     yaw: -0.859,
     pitch: 0.042,
     arc: 0.457,
     low: -0.048,
     high: 0.254,
-    width: 0.836,
+    width: 0.868,
   },
   bikes: {
-    focus: [-1.011, 0.959, 0.774],
-    radius: 2.104,
+    focus: [-1.011 - wallOffset, 0.959, 0.612],
+    radius: 2.218,
     yaw: 1.739,
     pitch: 0.145,
     arc: 0.389,
-    low: 0.081,
+    low: 0.105,
     high: 0.464,
     width: 0.949,
   },
@@ -206,7 +206,7 @@ export const views = {
     arc: 0.188,
     low: -0.045,
     high: 0.196,
-    width: 0.627,
+    width: 0.655,
   },
 };
 
@@ -308,7 +308,7 @@ function controls(canvas, camera, repaint) {
   return (aspect) => {
     camera.aspect = aspect;
     const { width } = view;
-    const angle = Math.atan(width / clamp(aspect, 0.88, 2.12) / zoom);
+    const angle = Math.atan(width / clamp(aspect, 0.755, 2.12) / zoom);
     camera.fov = (angle * 360) / Math.PI;
     setOrbit(camera.position, view, yaw, pitch);
     camera.lookAt(...view.focus);
@@ -387,6 +387,19 @@ export function createGarage(canvas, context, repaint) {
     );
   };
   return {
+    release() {
+      // Detach Three's old framebuffer and texture dispose handlers during
+      // context loss, before a later resize can call them on the new context.
+      pending.length = 0;
+      cache.dispose();
+      strip.value.dispose();
+      room.release();
+    },
+    restore() {
+      pass = 0;
+      failed = false;
+      room.restore();
+    },
     draw(colors, bands) {
       const w = canvas.clientWidth,
         h = canvas.clientHeight;

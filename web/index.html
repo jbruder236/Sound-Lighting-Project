@@ -42,18 +42,12 @@
                 <div class="preview-tools">
                   <span id="preview-badge" class="live-label">WAITING</span>
                   <span id="render-rate" title="LED engine frame rate, distinct from browser refresh">— FPS</span>
-                  <div id="camera-mode" role="group" aria-label="Garage view" hidden>
-                    <button id="spatial" type="button" aria-pressed="false">3D</button>
-                    <button id="photo" type="button" aria-pressed="true">Photo</button>
-                  </div>
                   <button type="button" id="expand-garage" hidden aria-label="Full screen"
                     title="Full screen. Press Esc to exit"><span data-icon="expand"></span></button>
                 </div>
               </div>
               <div class="garage" id="garage">
-                <img id="garage-photo" src="/garage.webp" alt="" width="2042" height="770" />
-                <canvas id="room-canvas" role="img"
-                  aria-label="Garage strip running beside the window, along the overhead beam and down by the workbench"></canvas>
+                <div id="garage-notice" role="status">Opening the 3D garage…</div>
                 <canvas id="workshop" hidden tabindex="0" role="img" aria-label="Interactive 3D garage with LED strip preview"
                   aria-describedby="orbit-help"></canvas>
                 <div class="orbit-tools" id="orbit-tools" hidden>
@@ -234,6 +228,21 @@
               <div class="effect-grid" id="effect-grid"></div>
               <div class="effect-detail">
                 <p id="effect-detail-description"></p>
+                  <div id="flow-control" hidden>
+                    <label for="flow_speed"
+                      >Flow speed <output id="flow_speed-value">16%/s</output></label
+                    ><input
+                      id="flow_speed"
+                      class="range"
+                      type="range"
+                      min="5"
+                      max="28"
+                      value="16"
+                      data-setting="flow_speed"
+                      aria-describedby="effect-detail-description"
+                      data-control
+                    />
+                  </div>
                   <div id="punch-control" hidden>
                     <label for="punch"
                       >Intensity <output id="punch-value">50</output></label
@@ -567,13 +576,18 @@
           or press 1–4 with the view focused. Drag or use the arrow keys to
           look around. Shift-drag, twist with two fingers, or use Q and E to
           roll. Pinch or press + and − to zoom. Home resets the current
-          camera. Photo restores the panorama.
+          camera.
         </p>
         <p>
           <strong>Preview direction.</strong> Select the direction below the
           scene to flip the preview on this device. The first location represents
           group 1. The layout and reflections are approximate. Inspect output
           shows every group, with dim colors boosted on screen.
+        </p>
+        <p>
+          <strong>Flow speed.</strong> Set how far a color can travel along
+          the strip in one second. At 16% on a 100-group strip, the limit is
+          about 16 groups per second. The music still drives every frame.
         </p>
         <p>
           <strong>Frequency spectrum.</strong> Surface shows four seconds of

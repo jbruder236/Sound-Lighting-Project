@@ -1,7 +1,7 @@
 import * as T from "./vendor/three.module.min.js";
 import { trees } from "./street.js";
 import { paint, randomSequence } from "./model.js";
-import { route } from "./workshop.js";
+import { route, wallOffset, heaterCenter } from "./workshop.js";
 
 const materials = Object.fromEntries(
   Object.entries(paint).map(([name, id]) => ["MAT_" + name.toUpperCase(), id]),
@@ -91,6 +91,8 @@ const fragment = `
   uniform bool preview;
   // xyz are world coordinates. w is distance along the installed strip.
   uniform vec4 runs[5];
+  uniform vec3 heaterSource;
+  uniform float wallOffset;
   vec4 closestOnRun(vec3 p, vec4 start, vec4 finish) {
     vec3 delta=finish.xyz-start.xyz;
     float t=clamp(dot(p-start.xyz,delta)/dot(delta,delta),0.,1.);
@@ -192,8 +194,8 @@ const fragment = `
     env+=vec3(.45,.481,.579)*strip;
     env+=vec3(.37,.411,.49)*exp(-sq((r.y+.114*sin(3.*turn)-.72)*47.));
     env+=vec3(.12,.16,.178)*smoothstep(.0,.65,r.y);
-    env+=vec3(1.13,.44,.153)*pow(max(0.,dot(r,normalize(vec3(1.15,2.18,.62)-p))),30.+44.*smoothness);
-    env+=vec3(.35,.38,.46)*pow(max(0.,dot(r,normalize(vec3(-1.7,1.76,.8)-p))),46.);
+    env+=vec3(1.13,.44,.153)*pow(max(0.,dot(r,normalize(heaterSource-p))),30.+44.*smoothness);
+    env+=vec3(.35,.38,.46)*pow(max(0.,dot(r,normalize(vec3(-1.7-wallOffset,1.76,.8)-p))),46.);
     env+=vec3(.15,.088,.09)*smoothstep(0.,.72,r.y)*(.52+.46*sin(turn*5.));
     env+=vec3(.22,.18,.14)*exp(-sq((r.y+.2)*20.))*max(.0,r.x);
     return env;
@@ -247,7 +249,7 @@ const fragment = `
     bool polished=kind==MAT_METAL || kind==MAT_LACQUER || kind==MAT_GLASS;
     float spec=kind==MAT_METAL?.93:kind==MAT_LACQUER?.607:kind==MAT_GLASS?.86:kind==MAT_LEATHER?.2:.047;
     if(kind==MAT_TIMBER || kind==MAT_PLY) {
-      if(kind==MAT_TIMBER && abs(n.y)<.65 && (abs(x)>1.93 || z< -3.1) && y<2.34) uv=uv.yx;
+      if(kind==MAT_TIMBER && abs(n.y)<.65 && (abs(x)>1.93+wallOffset || z< -3.1) && y<2.34) uv=uv.yx;
       if(kind==MAT_PLY && abs(n.y)<.65) uv=uv.yx;
       if(abs(n.y)>.65 && x>1.2) uv=uv.yx;
       base*=wood(uv+3.3*dot(n,p),kind==MAT_PLY?1.:.0)+grain*.103;
@@ -358,7 +360,8 @@ const fragment = `
       }
     } else {
       vec3 window=vec3(-.43,1.237,-3.53)-p;
-      vec3 heater=vec3(clamp(x,.76,1.72),2.22,.624)-p;
+      vec3 heater=heaterSource-p;
+      heater.x-=clamp(heater.x,-.44,.44);
       vec4 across=closestOnRun(p,runs[1],runs[2]);
       vec4 bench=closestOnRun(p,runs[0],runs[1]);
       vec4 wall=closestOnRun(p,runs[3],runs[4]);
@@ -384,11 +387,11 @@ const fragment = `
       vec3 fromDoor=vec3(.46,.702,.979)*bay;
       float work=(.075+.925*warm)*(.28+max(.0,dot(n,normalize(heater))))/(.29+dot(heater,heater));
       vec3 orange=vec3(1.205,.301,.089)*work;
-      vec3 screen=vec3(1.73,1.48,.546)-p;
-      vec3 task=vec3(1.65,1.22,.244)-p;
-      vec3 windowLight=vec3(-1.963,1.529,.935)-p;
+      vec3 screen=vec3(1.73+wallOffset,1.48,.546)-p;
+      vec3 task=vec3(1.65+wallOffset,1.22,.244)-p;
+      vec3 windowLight=vec3(-1.963-wallOffset,1.529,.935)-p;
       vec3 soft=vec3(.985,.519,.201)*(.016+.061*max(.0,dot(n,normalize(task))))/(.039+dot(task,task));
-      vec3 sideWindow=vec3(1.923,1.514,-1.813)-p;
+      vec3 sideWindow=vec3(1.923+wallOffset,1.514,-1.813)-p;
       soft+=vec3(.212,.347,.489)*(.047+.42*max(.0,dot(n,normalize(sideWindow))))/(.48+dot(sideWindow,sideWindow));
       soft+=vec3(.17,.266,.31)*.081/(.084+dot(screen,screen));
       soft+=vec3(.093,.178,.283)*(.11+max(0.,dot(n,normalize(windowLight))))/(.3+dot(windowLight,windowLight));
@@ -450,21 +453,24 @@ const fragment = `
         float crack=.027*noise(v*17.)+.059*noise(v*7.)+.016*grain;
         float vein=abs(x+.61+.184*sin(z*2.13)+.16*noise(v*1.76)+crack);
         score*=1.-.347*(1.-smoothstep(.002,.008,vein))*(1.-smoothstep(.86,2.31,abs(z+.166)));
-        float dirt=blob(v-vec2(-1.12,.357),vec2(.98,1.29))*noise(v*19.);
+        float dirt=blob(v-vec2(-1.12-wallOffset,.357),vec2(.98,1.29))*noise(v*19.);
         score*=1.-.29*dirt;
         // Contact across the tires, the swivel chair and the tools under the bench.
         float shade=(.57+.43*vis)*(.81+.19*warm);
-        shade*=1.-.88*blob(vec2(x+1.035+(z-.823)*.31,z-.823),vec2(.439,1.02));
+        shade*=1.-.88*blob(vec2(x+1.035+wallOffset+(z-.823)*.31,z-.823),vec2(.439,1.02));
         shade*=1.-.86*blob(vec2(x+.165+(z+1.82)*.317,z+1.82),vec2(.389,.979));
-        shade*=1.-.81*blob(v-vec2(.961,1.221),vec2(.448,.528));
-        shade*=1.-.81*blob(v-vec2(1.74,-.143),vec2(.45,2.036));
-        shade*=1.-.79*blob(v-vec2(-1.856,-.719),vec2(.34,1.266));
-        shade*=.55+.45*smoothstep(.0,.43,2.04-abs(x));
+        shade*=1.-.81*blob(v-vec2(.961+wallOffset,1.221),vec2(.448,.528));
+        shade*=1.-.81*blob(v-vec2(1.74+wallOffset,-.143),vec2(.45,2.036));
+        shade*=1.-.79*blob(v-vec2(-1.856-wallOffset,-.719),vec2(.34,1.266));
+        vec2 ladder=vec2(x+1.461+wallOffset,abs(z+2.175)-.215);
+        shade*=1.-.79*blob(ladder,vec2(.082,.064));
+        shade*=1.-.84*blob(v-vec2(-1.567-wallOffset,-1.724),vec2(.196,.207));
+        shade*=.55+.45*smoothstep(.0,.43,2.04+wallOffset-abs(x));
         float streak=1.38*(fleck-.45)+grain*.4;
         vec3 hit=p+r*((runs[1].y-y)/max(.05,r.y));
         float stripe=exp(-sq((hit.z-runs[1].z+streak)*.95))*exp(-sq(hit.x*.43));
         beam=vec3((.097+.21*fleck)*exp(-sq((z-.57)/2.67))+stripe*(.177+.42*fleck))*(.58+.42*vis);
-        float pool=exp(-sq((abs(x+streak*.58)-1.426)*1.75));
+        float pool=exp(-sq((abs(x+streak*.58)-1.426-wallOffset)*1.75));
         vec3 wallTint=vec3((.121+.297*fleck)*pool)*shade*score;
         desk=wallTint*smoothstep(-.51,.51,x);
         sill=wallTint-desk;
@@ -514,7 +520,11 @@ export function bakedRoom(renderer, geometry, atlas, draft) {
   pattern.wrapS = pattern.wrapT = T.RepeatWrapping;
   pattern.minFilter = pattern.magFilter = T.LinearFilter;
   pattern.needsUpdate = true;
+  const heat = new T.Vector3(...heaterCenter);
+  heat.y -= 0.065;
   const uniforms = {
+    wallOffset: { value: wallOffset },
+    heaterSource: { value: heat },
     runs: { value: route.map(([u, x, y, z]) => new T.Vector4(x, y, z, u)) },
     pattern: { value: pattern },
     atlas: { value: atlas },
@@ -524,6 +534,7 @@ export function bakedRoom(renderer, geometry, atlas, draft) {
   const depth = new T.MeshDepthMaterial({ side: T.DoubleSide });
   const mesh = new T.Mesh(geometry, depth);
   room.add(mesh);
+  const shadows = [];
   function shadow(name, eye, target, angle) {
     const source = angle
       ? new T.PerspectiveCamera(angle, 1, 0.16, 10)
@@ -531,18 +542,21 @@ export function bakedRoom(renderer, geometry, atlas, draft) {
     source.position.set(...eye);
     source.lookAt(...target);
     const bake = new T.WebGLRenderTarget(1024, 1024, { depthTexture: new T.DepthTexture(1024, 1024) });
-    renderer.setRenderTarget(bake);
-    renderer.render(room, source);
-    renderer.setRenderTarget(null);
+    const render = () => {
+      renderer.setRenderTarget(bake);
+      renderer.render(room, source);
+      renderer.setRenderTarget(null);
+    };
+    render();
+    shadows.push({ bake, render });
     uniforms[name + "Matrix"] = {
       value: new T.Matrix4().multiplyMatrices(source.projectionMatrix, source.matrixWorldInverse),
     };
     uniforms[name + "Depth"] = { value: bake.depthTexture };
   }
   shadow("yard", [-1.91, 3.66, -9.23], [0, 0.08, 0.381]);
-  shadow("bench", [1.22, 2.137, 0.638], [0.618, 0.019, 0.179], 141);
+  shadow("bench", [heat.x, heat.y - 0.048, heat.z], [0.618 + wallOffset, 0.019, 0.179], 141);
   shadow("beam", [0.057, 2.22, 0.189], [0.035, 0.001, 0.216], 148);
-  depth.dispose();
   mesh.material = new T.ShaderMaterial({
     defines: materials,
     vertexShader: vertex,
@@ -609,6 +623,18 @@ export function bakedRoom(renderer, geometry, atlas, draft) {
   lighting.add(quad);
   return {
     depth: screen.depthTexture,
+    release() {
+      screen.dispose();
+      mask.dispose();
+      for (const { bake } of shadows) bake.dispose();
+    },
+    restore() {
+      const surfaces = mesh.material;
+      mesh.geometry = geometry;
+      mesh.material = depth;
+      for (const { render } of shadows) render();
+      mesh.material = surfaces;
+    },
     bake(camera, cache, moving, pass) {
       mesh.geometry = moving && draft ? draft : geometry;
       screen.setSize(cache.width, cache.height);

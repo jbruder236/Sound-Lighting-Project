@@ -96,7 +96,7 @@ const effects = [
     name: "Flow",
     label: "Smooth color",
     description:
-      "Bass, mids and highs blend into slow sweeps of color.",
+      "Set how far colors can travel along the strip each second.",
     art: '<path d="M0 35Q25 0 50 25T100 25T150 15M0 42Q25 7 50 32T100 32T150 22M0 49Q25 14 50 39T100 39T150 29"/>',
   },
   {
@@ -141,7 +141,10 @@ const bandColors = [
   "#739edb",
   "#71d3c6",
 ];
-const punchColors = [
+function spectrumColors() {
+  return ["flow", "punch"].includes(state?.settings?.frequency_style) ? stripColors : bandColors;
+}
+const stripColors = [
   "#f27e72",
   "#eeb75b",
   "#9bcb72",
@@ -485,7 +488,8 @@ function boosted(color) {
           .join("")
     : "#000000";
 }
-function updateRange(id, value, suffix = "") {
+function updateRange(id, value) {
+  const suffix = id === "sections_hz" ? " Hz" : id === "flow_speed" ? "%/s" : "";
   const el = $(id);
   if (
     !editing.has(id) &&
@@ -503,7 +507,9 @@ function updateRange(id, value, suffix = "") {
     "aria-valuetext",
     id === "sequence_speed"
       ? speedLabel(el.value)
-      : `${el.value}${id === "brightness" ? " percent" : suffix}`,
+      : id === "flow_speed"
+        ? `${el.value} percent of the strip per second`
+        : `${el.value}${id === "brightness" ? " percent" : suffix}`,
   );
 }
 function speedLabel(value) {
@@ -566,8 +572,9 @@ function render() {
         : palette?.name || "Your atmosphere";
     updateRange("brightness", Math.round((s.brightness / 255) * 100));
     updateRange("white", s.white);
+    updateRange("flow_speed", s.flow_speed);
     updateRange("punch", s.punch);
-    updateRange("sections_hz", s.sections_hz, " Hz");
+    updateRange("sections_hz", s.sections_hz);
     updateRange("sequence_speed", s.sequence_speed ?? 0);
     $("brightness-caption").textContent =
       s.brightness === 0 ? "Lights off" : "Brightness";
@@ -599,6 +606,7 @@ function render() {
       $("custom-picker").value = s.color;
       $("custom-hex").value = s.color;
     }
+    $("flow-control").hidden = effect.id !== "flow";
     $("punch-control").hidden = effect.id !== "punch";
     $("sections-control").hidden = effect.id !== "sections";
     $("effect-detail-description").textContent = effect.description;
@@ -793,7 +801,7 @@ function renderSignal(live, d) {
   const levels =
     receiving && Array.isArray(d.spectrum_bands) ? d.spectrum_bands : [];
   const colors =
-    state?.settings?.frequency_style === "punch" ? punchColors : bandColors;
+    spectrumColors();
   for (const container of [$("studio-bands"), $("signal-bands")])
     [...container.children].forEach((el, i) => {
       const value = Number.isFinite(levels[i]) ? clamp(levels[i], 0, 1) : 0;
@@ -979,7 +987,7 @@ for (const el of $$("[data-setting]")) {
     editing.add(el.id);
     const value = Number(el.value),
       key = el.dataset.setting;
-    updateRange(el.id, value, key === "sections_hz" ? " Hz" : "");
+    updateRange(el.id, value);
     queueChanges({
       [key]: key === "brightness" ? Math.round((value / 100) * 255) : value,
     });
@@ -1360,28 +1368,11 @@ function requestPaint() {
   });
 }
 const resizeObserver = new ResizeObserver(requestPaint);
-resizeObserver.observe($("room-canvas"));
 resizeObserver.observe($("workshop"));
 resizeObserver.observe($("history-canvas"));
-// Approximate distances from the controller, projected onto the 2042 × 770
-// panorama. Extra vertices follow the edges of the beam and window trim.
-const route = [
-  [0, 1639, 487],
-  [0.135, 1639, 199],
-  [0.15, 1563, 223],
-  [0.35, 1180, 217],
-  [0.46, 949, 217],
-  [0.64, 592, 224],
-  [0.66, 568, 246],
-  [0.68, 533, 245],
-  [0.70, 533, 281],
-  [0.84, 315, 278],
-  [1, 314, 475],
-];
-const garagePhoto = $("garage-photo");
+
 const garage = $("garage");
 const expandGarage = $("expand-garage");
-expandGarage.hidden = !document.fullscreenEnabled;
 expandGarage.addEventListener("click", async () => {
   try {
     await garage.requestFullscreen();
@@ -1389,42 +1380,6 @@ expandGarage.addEventListener("click", async () => {
     expandGarage.hidden = true;
   }
 });
-garage.addEventListener("click", () => {
-  if (!spatial && document.fullscreenElement === garage) document.exitFullscreen();
-});
-
-// Use the unlit panorama as a reflectance mask. Wood grain and bright
-// hardware catch more light than the open door and the gaps between studs.
-// Read pixels only once, never on the live frame path.
-let reflectance;
-function prepareGarage() {
-  if (!garagePhoto.naturalWidth || reflectance) return;
-  const mask = document.createElement("canvas");
-  mask.width = garagePhoto.naturalWidth;
-  mask.height = garagePhoto.naturalHeight;
-  const ctx = mask.getContext("2d");
-  ctx.drawImage(garagePhoto, 0, 0);
-  const pixels = ctx.getImageData(0, 0, mask.width, mask.height);
-  const d = pixels.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const luminance = 0.3 * d[i] + 0.6 * d[i + 1] + 0.1 * d[i + 2];
-    d[i + 3] = Math.min(255, 3.2 * luminance);
-  }
-  ctx.putImageData(pixels, 0, 0);
-  // Preserve the independent light sources and the distant exterior.
-  ctx.globalCompositeOperation = "destination-out";
-  ctx.fillStyle = "rgba(0, 0, 0, .87)";
-  for (const outline of [
-    "M1398 41 L1637 67 L1605 117 L1378 92 Z", // Heater elements
-    "M1700 282 L1779 262 L1792 432 L1712 432 Z", // Monitor
-    "M211 527 L226 500 L240 527 Z", // Tail light
-    "M820 344 H1284 V590 H820 Z", // Open doorway
-  ]) ctx.fill(new Path2D(outline));
-  reflectance = mask;
-  requestPaint();
-}
-garagePhoto.addEventListener("load", prepareGarage);
-prepareGarage();
 
 const directionKey = "studio.windowFirst";
 let windowFirst = false;
@@ -1446,153 +1401,65 @@ $("direction").addEventListener("click", () => {
 });
 updateDirection();
 
-// Average neighboring groups for indirect lighting. Preserve the individual
-// commands for the strip itself, including unlit gaps in marching patterns.
-function illuminate(ctx, segments) {
-  const stride = Math.ceil(segments.length / 44);
-  for (let i = 0; i < segments.length; i += stride) {
-    const bucket = segments.slice(i, i + stride);
-    const { a: [x, y] } = bucket[Math.floor(bucket.length / 2)];
-    const rgb = [0, 1, 2].map((channel) => Math.round(
-      bucket.reduce((sum, { led }) => sum + led.rgb[channel] * led.power, 0) /
-        bucket.length,
-    ));
-    if (!rgb.some(Boolean)) continue;
-    const color = rgb.join(",");
-    const radius = x > 1500 || x < 570 ? 490 : 330;
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    glow.addColorStop(0, `rgba(${color},.43)`);
-    glow.addColorStop(.12, `rgba(${color},.18)`);
-    glow.addColorStop(.47, `rgba(${color},.05)`);
-    glow.addColorStop(1, `rgba(${color},0)`);
-    ctx.fillStyle = glow;
-    ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
-  }
-  if (reflectance) {
-    ctx.globalCompositeOperation = "destination-in";
-    ctx.drawImage(reflectance, 0, 0);
-  }
+let workshop;
+const sceneCanvas = $("workshop");
+const garageNotice = $("garage-notice");
+$("exit-camera").onclick = () => document.exitFullscreen();
+
+function showGarage(message = "") {
+  const ready = !message;
+  garageNotice.textContent = message;
+  garageNotice.hidden = ready;
+  garage.classList.toggle("unavailable", !ready);
+  sceneCanvas.hidden = $("orbit-tools").hidden = !ready;
+  expandGarage.hidden = !ready || !document.fullscreenEnabled;
+  if (!ready && document.fullscreenElement === garage) document.exitFullscreen();
+  if (ready) requestPaint();
 }
 
-let workshop, spatial = false;
-const spatialCanvas = $("workshop");
-function selectCamera(use3D) {
-  spatial = !!(workshop && use3D);
-  garage.classList.toggle("spatial", spatial);
-  $("orbit-tools").hidden = spatialCanvas.hidden = !spatial;
-  $("spatial").setAttribute("aria-pressed", String(spatial));
-  $("photo").setAttribute("aria-pressed", String(!spatial));
-  $("room-canvas").setAttribute("aria-hidden", String(spatial));
-  if (!spatial) prepareGarage();
-  requestPaint();
-}
-function cameraFallback() {
-  workshop = null;
-  $("camera-mode").hidden = true;
-  selectCamera(false);
-}
-$("exit-camera").onclick = () => document.exitFullscreen();
-for (const id of ["spatial", "photo"]) {
-  $(id).onclick = () => {
-    selectCamera(id === "spatial");
-    try { localStorage.setItem("studio.camera", id); } catch { /* session only */ }
-  };
-}
-// Lighting controls and the original photo work even without WebGL or JS modules for 3D.
 async function loadGarage() {
   try {
+    const context = sceneCanvas.getContext("webgl2", { antialias: false, alpha: false });
+    if (!context) return showGarage("3D needs WebGL 2. You can still use the strip preview and controls.");
     const { createGarage } = await import("./garage.js");
-    const context = spatialCanvas.getContext("webgl2", { antialias: false, alpha: false });
-    if (!context) return cameraFallback();
-    workshop = createGarage(spatialCanvas, context, requestPaint);
-    spatialCanvas.addEventListener("webglcontextlost", cameraFallback, { once: true });
-    $("camera-mode").hidden = false;
-    let use3D = true;
-    try { use3D = localStorage.getItem("studio.camera") !== "photo"; } catch { /* optional */ }
-    selectCamera(use3D);
+    workshop = createGarage(sceneCanvas, context, requestPaint);
+    sceneCanvas.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault();
+      showGarage("3D paused while graphics recover. The strip preview and controls are available.");
+      workshop.release();
+    });
+    sceneCanvas.addEventListener("webglcontextrestored", () => {
+      workshop.restore();
+      showGarage();
+    });
+    showGarage();
   } catch (error) {
-    console.warn("Garage preview switched to the panorama", error);
-    cameraFallback();
+    console.warn("Garage preview unavailable", error);
+    showGarage("3D couldn’t start. You can still use the strip preview and controls.");
   }
 }
 loadGarage();
 
 function drawRoom() {
-  if (spatial) {
-    const colors = liveColors();
-    if (windowFirst) colors.reverse();
-    const d = state?.status;
-    const bands = colors.length && d?.spectrum === "receiving" && state.settings?.behavior === "sound"
-      ? d.spectrum_bands : [];
-    try {
-      workshop.draw(colors, bands);
-      return;
-    } catch (error) {
-      console.warn("Garage renderer unavailable", error);
-      cameraFallback();
-    }
-  }
-  const c = canvasContext($("room-canvas"));
-  if (!c) return;
-  const { ctx, w, h } = c;
-  ctx.clearRect(0, 0, w, h);
+  if (!workshop || sceneCanvas.hidden) return;
   const colors = liveColors();
-  if (!colors.length) return;
   if (windowFirst) colors.reverse();
-  const leds = colors.map((hex) => {
-    const raw = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-    const peak = Math.max(...raw);
-    // Compress brightness for legibility without turning a quiet passage
-    // into a full-power wash. Zero always stays off.
-    const rgb = raw.map((v) => Math.round(255 * v / (peak || 1)));
-    return { rgb, color: `rgb(${rgb.join(",")})`, power: (peak / 255) ** 0.38 };
-  });
-  if (!leds.some((led) => led.power)) return;
-  const n = leds.length;
-  const segments = [];
-  for (let k = 1; k < route.length; k++) {
-    const [start, x, y] = route[k - 1];
-    const [end, u, v] = route[k];
-    const point = (t) => {
-      const fraction = (t - start) / (end - start);
-      return [x + (u - x) * fraction, y + (v - y) * fraction];
-    };
-    for (let i = Math.floor(start * n); i < end * n; i++) {
-      const a = point(Math.max(start, i / n));
-      const b = point(Math.min(end, (i + 1) / n));
-      segments.push({ a, b, led: leds[i] });
-    }
+  const d = state?.status;
+  const bands = colors.length && d?.spectrum === "receiving" && state.settings?.behavior === "sound"
+    ? d.spectrum_bands : [];
+  try {
+    workshop.draw(colors, bands);
+  } catch (error) {
+    console.warn("Garage renderer unavailable", error);
+    showGarage("3D stopped. Reload the page to try again. The strip controls are available.");
   }
-  ctx.save();
-  ctx.scale(w / 2042, h / 770);
-  ctx.globalCompositeOperation = "lighter";
-  illuminate(ctx, segments);
-  ctx.globalCompositeOperation = "screen";
-  ctx.lineCap = "round";
-  // The tools in front of the bench obscure the bottom of the drop.
-  ctx.beginPath();
-  ctx.rect(0, 0, 2042, 770);
-  ctx.rect(1610, 428, 55, 70);
-  ctx.clip("evenodd");
-  for (const [width, alpha] of [[60, .038], [30, .09], [15, .22], [8, .64], [3.5, 1]]) {
-    ctx.lineWidth = width;
-    for (const { a, b, led } of segments) {
-      if (!led.power) continue;
-      ctx.globalAlpha = alpha * led.power;
-      ctx.strokeStyle = width === 3.5 ? "#f4ffff" : led.color;
-      ctx.beginPath();
-      ctx.moveTo(...a);
-      ctx.lineTo(...b);
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
 }
+
 const sampleSurface = spectrumDisplay(
   $("surface"),
   canvasContext,
   () => currentView === "studio" && !$("sound-controls").hidden,
-  () => state?.settings?.frequency_style === "punch" ? punchColors : bandColors,
+  spectrumColors,
   reducedMotion,
 );
 

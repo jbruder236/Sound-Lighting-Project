@@ -199,7 +199,7 @@ def create_app(backend):
     app.router.add_get('/api/live', studio.stream)
     # Explicit allowlist; no directory traversal or access to repository files.
     for route, name in [('/', 'index.html'), ('/app.js', 'app.js'), ('/style.css', 'style.css'),
-                        ('/favicon.svg', 'favicon.svg'), ('/garage.webp', 'garage.webp'),
+                        ('/favicon.svg', 'favicon.svg'),
                         ('/spectrum-display.js', 'spectrum-display.js'),
                         ('/model.js', 'model.js'), ('/lighting.js', 'lighting.js'),
                         ('/bikes.js', 'bikes.js'), ('/street.js', 'street.js'), ('/details.js', 'details.js'),

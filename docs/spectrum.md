@@ -48,21 +48,39 @@ Flow, Warble, and Punch use the same color mapping:
 
 ## Flow / Warble / Punch
 
-**Flow uses the Punch engine at a fixed 45%**, independently of the saved Punch
-slider value. **Warble** layers a subtle ripple over that same Flow field.
-Each physical strip has its own center: waves travel toward both ends, with up
-to 18% shading and less than two addressable groups of color displacement. Bass
-slows the ripple; brighter notes quicken it. Motion glides rather than retriggering
-on every beat, and quiet input releases its depth. **Punch** uses the adjustable amount; Standby and Sound are the two
-operating modes. **Punch** maps bass → red, body → gold, mids → green, lead → cyan,
-air → blue, and shine → magenta. Strong bands claim colored regions across the
-span. Broader overlapping regions and gentler band emphasis reduce abrupt color
-takeovers. Reduced hue variation and smooth color transitions calm the movement
-without slowing the attack; there is no timed strobe.
+**Flow** gives each band a region of the strip. When bass rises, the red
+end expands. More treble gives the blue and magenta end room to grow.
+The colors stay in frequency order and overlap in a continuous gradient.
+Volume changes alone leave the hue and peak RGB level steady.
+
+**Flow speed** sets a maximum travel distance per second, from **5% to
+28%** of the strip. The default is **16%/s**, about 16 groups per second
+on a 100-group strip. Set it in Studio or with `sudo lights flow-speed 16`.
+Older settings files use the default. The saved integer `flow_speed`
+is independent of `punch`, `sections_hz` and brightness.
+
+The [Flow renderer](../RpiLightStripCodes/flow.py) raises each band weight to
+the power 0.70 and normalizes the six weights. Their cumulative shares set
+five target boundaries, with 17% of the spacing reserved for even coverage.
+Soft transitions can extend beyond the strip ends. Each boundary responds
+on the current frame. Two 30 ms filters ease the target and the direction
+of travel. After a stall, motion advances by at most 1/30 second. Flow
+does its smoothing in position and hue, so it skips the Punch RGB filter.
+
+During a short gap the last colors hold. Gain waits 160 ms, then eases
+toward the 8% quiet glow with a 300 ms time constant. Sound returns with
+a 140 ms rise. Master blackout still takes effect on the next settings
+update. Entering Flow from another effect or regaining the FFT feed blends
+from the previous colors for 450 ms. That blend only runs on entry.
+
+**Warble** uses a fixed 45% Punch base with ripples traveling from the
+center to both ends of each strip. Bass slows the ripples and brighter
+notes quicken them. Quiet input releases their depth. **Punch** uses the
+adjustable amount to emphasize different bands.
 
 At the default **50% Punch**, laptop RMS controls a fast adaptive envelope
 (25 ms attack, 160 ms release) used by the color animation. Per-pixel smoothing
-uses 25 ms on rising channels and 65 ms on falling channels in all three effects.
+uses 25 ms on rising channels and 65 ms on falling channels in Punch and Warble.
 After smoothing, each nonblack pixel is normalized to full RGB value, then
 silence dimming and the user's master brightness are applied. This prevents
 audio amplitude or RGB crossfades from reducing the selected playback level.
@@ -78,9 +96,10 @@ faster. Near-neutral mixtures keep their previous hue instead of amplifying tiny
 spectrum changes into saturated color jumps. The final absolute brightness
 stage removes the envelope's amplitude shading. Silent input still dims normally.
 The 25 ms
-brightness attack and 25/65 ms pixel filters stay constant. Flow and Warble
-use a 100 ms band filter and a hue limit of about 320°/s at their fixed amount. Zero is gentle reactive lighting,
-not off; master brightness sets the output level. Amount changes glide over a
+level attack and 25/65 ms pixel filters stay constant. Warble uses a 100 ms
+band filter and a hue limit of about 320°/s at its fixed amount. Zero Punch
+gives gentle reactive lighting. Master brightness sets the output level.
+Amount changes glide over a
 120 ms time constant. The saved integer `punch` defaults to 50 in older configs.
 
 Sliders send coalesced live updates during dragging and persist the final value.

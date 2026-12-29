@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import tempfile
+from flow import MIN_SPEED, DEFAULT_SPEED, MAX_SPEED
 from sections import MIN_HZ, MAX_HZ, DEFAULT_HZ
 from sequences import ColorCombo, DEFAULT_COMBOS, MAX_COMBOS, MAX_SEQUENCE_SPEED
 
@@ -30,6 +31,7 @@ class Settings:
     combos: tuple[ColorCombo, ...] = DEFAULT_COMBOS
     combo: str = DEFAULT_COMBOS[0].name
     sequence_speed: float = 0.
+    flow_speed: int = DEFAULT_SPEED
 
     @property
     def selected_combo(self):
@@ -63,6 +65,8 @@ class Settings:
             raise ValueError('color_source must be palette or spectrum')
         if merged['frequency_style'] not in ('flow', 'warble', 'punch', 'sections'):
             raise ValueError('frequency_style must be flow, warble, punch, or sections')
+        if type(merged['flow_speed']) is not int or not MIN_SPEED <= merged['flow_speed'] <= MAX_SPEED:
+            raise ValueError(f'flow_speed must be an integer from {MIN_SPEED} to {MAX_SPEED}')
         if type(merged['punch']) is not int or not 0 <= merged['punch'] <= 100:
             raise ValueError('punch must be an integer from 0 to 100')
         if type(merged['color_delta']) is not int or not 0 <= merged['color_delta'] <= 100:

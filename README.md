@@ -15,7 +15,13 @@ Garage output ───────┼── Laptop FFT over SSH ─────
 ```
 
 [Frequency-driven color](docs/spectrum.md) gives bass, mids, and highs their own
-colors. Choose **Sound → Warble**, **Flow**, **Punch**, or **Sections**. Sections samples a smoothly changing musical color at **5–60 Hz** and blends its
+colors. Choose **Sound → Flow** to let them expand and recede with the
+music. **Flow speed** sets the maximum travel per second. It starts at
+**16% of the strip** (about 16 groups on a 100-group strip) and can
+be adjusted from 5% to 28%. The Pi keeps rendering at 60 fps.
+
+**Warble** adds ripples, and **Punch** emphasizes beats. **Sections**
+samples a smoothly changing musical color at **5–60 Hz** and blends its
 movement along each strip's 100 controllable blocks. Its Sample rate slider
 defaults to 10 Hz. A roughly 30-second color reference gently expands narrow
 song palettes while preserving their dominant color. The laptop computes 60 fresh FFTs/s; an adaptive Pi playback
@@ -32,7 +38,8 @@ Adding another span? See the [dual-strip setup](docs/second-strip.md).
 Look down the aisle, pull up to the workbench, or look back in from the
 driveway. Pick **Aisle**, **Bench**, **Bikes**, or **Doorway** in the 3D view.
 Drag to orbit, Shift-drag to roll, and press Home to reset that camera.
-The strip and its reflections follow the Pi. **Photo** restores the panorama.
+The strip and its reflections follow the Pi. The garage uses WebGL 2.
+The strip preview and controls also work without 3D acceleration.
 
 In **Sound**, choose **Surface** for four seconds of flowing frequency
 contours or **Stereo** for six segmented meters with amber peaks. Both show
@@ -151,6 +158,7 @@ See [version notes](CHANGELOG.md) for the concise release history.
 | File | Purpose |
 | --- | --- |
 | [addy_bluetooth.py](RpiLightStripCodes/addy_bluetooth.py) | The live, sound-reactive lighting program. |
+| [flow.py](RpiLightStripCodes/flow.py) | Musical color regions, smooth reversals and the travel limit. |
 | [settings.py](RpiLightStripCodes/settings.py) | Shared validation and atomic settings updates. |
 | [lights.py](tools/lights.py) | Scene controls and live health status. |
 | [dashboard.py](tools/dashboard.py) · [style](tools/dashboard.tcss) | Optional Textual dashboard and color dialog. |
