@@ -187,7 +187,7 @@ def create_app(backend):
     app.router.add_get('/api/live', studio.stream)
     # Explicit allowlist; no directory traversal or access to repository files.
     for route, name in [('/', 'index.html'), ('/app.js', 'app.js'), ('/style.css', 'style.css'),
-                        ('/favicon.svg', 'favicon.svg')]:
+                        ('/favicon.svg', 'favicon.svg'), ('/garage.webp', 'garage.webp')]:
         async def asset(request, filename=name):
             return web.FileResponse(ASSETS / filename)
         app.router.add_get(route, asset)

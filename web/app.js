@@ -1226,16 +1226,69 @@ function requestPaint() {
 const resizeObserver = new ResizeObserver(requestPaint);
 resizeObserver.observe($("room-canvas"));
 resizeObserver.observe($("history-canvas"));
-// Estimated distances along the 10 m run, from the controller at the bench.
-// Coordinates use the garage drawing's viewBox. Keep groups in electrical
-// order in the inspector, even when the spatial preview is flipped.
+// Approximate distances from the controller, projected onto the 2042 × 770
+// panorama. Extra vertices follow the edges of the beam and window trim.
 const route = [
-  [0, 672, 190],
-  [0.15, 672, 102],
-  [0.64, 235, 102],
-  [0.84, 70, 59],
-  [1, 70, 195],
+  [0, 1639, 487],
+  [0.135, 1639, 199],
+  [0.15, 1563, 223],
+  [0.35, 1180, 217],
+  [0.46, 949, 217],
+  [0.64, 592, 224],
+  [0.66, 568, 246],
+  [0.68, 533, 245],
+  [0.70, 533, 281],
+  [0.84, 315, 278],
+  [1, 314, 475],
 ];
+const garagePhoto = $("garage-photo");
+const garage = $("garage");
+const expandGarage = $("expand-garage");
+expandGarage.hidden = !document.fullscreenEnabled;
+expandGarage.addEventListener("click", async () => {
+  try {
+    await garage.requestFullscreen();
+  } catch {
+    expandGarage.hidden = true;
+  }
+});
+garage.addEventListener("click", () => {
+  if (document.fullscreenElement === garage) document.exitFullscreen();
+});
+
+// Use the unlit panorama as a reflectance mask. Wood grain and bright
+// hardware catch more light than the open door and the gaps between studs.
+// Read pixels only once, never on the live frame path.
+let reflectance;
+function prepareGarage() {
+  if (!garagePhoto.naturalWidth || reflectance) return;
+  const mask = document.createElement("canvas");
+  mask.width = garagePhoto.naturalWidth;
+  mask.height = garagePhoto.naturalHeight;
+  const ctx = mask.getContext("2d");
+  ctx.drawImage(garagePhoto, 0, 0);
+  const pixels = ctx.getImageData(0, 0, mask.width, mask.height);
+  const d = pixels.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const luminance = 0.3 * d[i] + 0.6 * d[i + 1] + 0.1 * d[i + 2];
+    d[i + 3] = Math.min(255, 3.2 * luminance);
+  }
+  ctx.putImageData(pixels, 0, 0);
+  // Preserve the independent light sources and the distant exterior.
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillStyle = "rgba(0, 0, 0, .87)";
+  for (const outline of [
+    "M1398 41 L1637 67 L1605 117 L1378 92 Z", // Heater elements
+    "M1700 282 L1779 262 L1792 432 L1712 432 Z", // Monitor
+    "M211 527 L226 500 L240 527 Z", // Tail light
+    "M820 344 H1284 V590 H820 Z", // Open doorway
+  ]) ctx.fill(new Path2D(outline));
+  reflectance = mask;
+  requestPaint();
+}
+garagePhoto.addEventListener("load", prepareGarage);
+prepareGarage();
+
 const directionKey = "studio.windowFirst";
 let windowFirst = false;
 try {
@@ -1256,59 +1309,83 @@ $("direction").addEventListener("click", () => {
 });
 updateDirection();
 
+// Average neighboring groups for indirect lighting. Preserve the individual
+// commands for the strip itself, including unlit gaps in marching patterns.
+function illuminate(ctx, segments) {
+  const stride = Math.ceil(segments.length / 44);
+  for (let i = 0; i < segments.length; i += stride) {
+    const bucket = segments.slice(i, i + stride);
+    const { a: [x, y] } = bucket[Math.floor(bucket.length / 2)];
+    const rgb = [0, 1, 2].map((channel) => Math.round(
+      bucket.reduce((sum, { led }) => sum + led.rgb[channel] * led.power, 0) /
+        bucket.length,
+    ));
+    if (!rgb.some(Boolean)) continue;
+    const color = rgb.join(",");
+    const radius = x > 1500 || x < 570 ? 490 : 330;
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    glow.addColorStop(0, `rgba(${color},.43)`);
+    glow.addColorStop(.12, `rgba(${color},.18)`);
+    glow.addColorStop(.47, `rgba(${color},.05)`);
+    glow.addColorStop(1, `rgba(${color},0)`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+  }
+  if (reflectance) {
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.drawImage(reflectance, 0, 0);
+  }
+}
+
 function drawRoom() {
   const c = canvasContext($("room-canvas"));
   if (!c) return;
   const { ctx, w, h } = c;
   ctx.clearRect(0, 0, w, h);
-  const colors = liveColors().map(boosted);
+  const colors = liveColors();
+  if (!colors.length) return;
   if (windowFirst) colors.reverse();
-  const n = colors.length || layout().blocks;
+  const leds = colors.map((hex) => {
+    const raw = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const peak = Math.max(...raw);
+    // Compress brightness for legibility without turning a quiet passage
+    // into a full-power wash. Zero always stays off.
+    const rgb = raw.map((v) => Math.round(255 * v / (peak || 1)));
+    return { rgb, color: `rgb(${rgb.join(",")})`, power: (peak / 255) ** 0.38 };
+  });
+  if (!leds.some((led) => led.power)) return;
+  const n = leds.length;
   const segments = [];
-  // Split at the real corners, even when a group spans a bend.
   for (let k = 1; k < route.length; k++) {
     const [start, x, y] = route[k - 1];
     const [end, u, v] = route[k];
     const point = (t) => {
       const fraction = (t - start) / (end - start);
-      return [(x + (u - x) * fraction) * w / 900, (y + (v - y) * fraction) * h / 300];
+      return [x + (u - x) * fraction, y + (v - y) * fraction];
     };
     for (let i = Math.floor(start * n); i < end * n; i++) {
       const a = point(Math.max(start, i / n));
       const b = point(Math.min(end, (i + 1) / n));
-      segments.push({ a, b, color: colors[i] });
+      segments.push({ a, b, led: leds[i] });
     }
   }
   ctx.save();
-  ctx.lineCap = "round";
+  ctx.scale(w / 2042, h / 770);
+  ctx.globalCompositeOperation = "lighter";
+  illuminate(ctx, segments);
   ctx.globalCompositeOperation = "screen";
-  // Light reflected off the framing. Bound the number and area of gradients.
-  const step = Math.ceil(segments.length / 35);
-  const radius = Math.min(w * 0.13, h * 0.42);
-  for (let i = 0; i < segments.length; i += step) {
-    // Average the interval so repeating patterns cannot alias to one color.
-    const bucket = segments.slice(i, i + step);
-    const { a: [x, y] } = bucket[Math.floor(bucket.length / 2)];
-    const rgb = [1, 3, 5].map((offset) => Math.round(
-      bucket.reduce((sum, { color }) =>
-        sum + (color ? parseInt(color.slice(offset, offset + 2), 16) : 0), 0) / bucket.length,
-    ));
-    if (!rgb.some(Boolean)) continue;
-    const color = "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    glow.addColorStop(0, color + "58");
-    glow.addColorStop(0.45, color + "17");
-    glow.addColorStop(1, color + "00");
-    ctx.fillStyle = glow;
-    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-  }
-  for (const [width, alpha] of [[21, 0.07], [9, 0.19], [4, 0.65], [1.7, 1]]) {
-    ctx.globalAlpha = alpha;
-    ctx.lineWidth = width * Math.min(1.25, Math.max(0.7, w / 800));
-    for (const { a, b, color } of segments) {
-      const lit = color && color !== "#000000";
-      if (!lit && width > 1.7) continue;
-      ctx.strokeStyle = lit ? (width === 1.7 ? "#c1e4df" : color) : "#465051";
+  ctx.lineCap = "round";
+  // The tools in front of the bench obscure the bottom of the drop.
+  ctx.beginPath();
+  ctx.rect(0, 0, 2042, 770);
+  ctx.rect(1610, 428, 55, 70);
+  ctx.clip("evenodd");
+  for (const [width, alpha] of [[60, .038], [30, .09], [15, .22], [8, .64], [3.5, 1]]) {
+    ctx.lineWidth = width;
+    for (const { a, b, led } of segments) {
+      if (!led.power) continue;
+      ctx.globalAlpha = alpha * led.power;
+      ctx.strokeStyle = width === 3.5 ? "#f4ffff" : led.color;
       ctx.beginPath();
       ctx.moveTo(...a);
       ctx.lineTo(...b);

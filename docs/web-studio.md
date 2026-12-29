@@ -1,8 +1,7 @@
 # Sound Lighting Studio
 
-A browser interface with its own visual language: warm charcoal, acid-green
-controls, generous typography, and color as the main event. The studio treats
-lighting as an atmosphere to shape, with the technical details one view away.
+The studio shows the garage in charcoal and teal, with ambient palettes,
+sound-reactive effects and live diagnostics.
 
 ![Studio with explicitly simulated output](images/web-studio.png)
 
@@ -106,10 +105,17 @@ dBFS trace, current and 10-second timing averages, hardware information, and
 expandable raw diagnostics. Rates and timings use the existing telemetry;
 missing readings stay unknown. These are not end-to-end latency measurements.
 
-The garage drawing follows the first output reported by the Pi. The four
+The garage panorama is an AI reconstruction from installation video frames.
+The browser uses the image brightness to model reflected light on the framing,
+bike and workbench. Only the LED commands are live. Select **Full screen**
+for a larger view and click it or press Escape to return. When updating from
+the illustrated version, restart `sound-lighting-web.service` once so the
+server can serve `/garage.webp`.
+
+The garage preview follows the first output reported by the Pi. The four
 approximate spans start at the bench (15%), cross the beam (49%), follow the
 window wall (20%) and drop beside the window (16%). Use **Bench → Window**
-to flip the drawing and compact strip together if group 1 is by the window.
+to flip the lighting overlay and compact strip together if group 1 is by the window.
 The browser remembers this choice locally. The inspector stays in electrical
 order, and the preview never changes the wiring or settings. The group count
 comes from telemetry, with an explicitly marked fallback of 100. Signal &
@@ -183,8 +189,7 @@ retrying. Instance IDs and monotonic snapshot sequences handle backend
 restarts and HTTP/WebSocket response ordering.
 
 The frontend lives in `web/`: plain semantic HTML, CSS, and one ES module.
-The room art, palette artwork, and effect illustrations are local Canvas,
-CSS, and SVG; there are no external image or runtime dependencies.
+The panorama, palettes and effects use local WebP, Canvas, CSS and SVG assets.
 
 ## Validation
 

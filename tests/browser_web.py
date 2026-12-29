@@ -48,6 +48,17 @@ async def main():
                 await expect(first.locator('#brightness')).to_be_enabled()
                 await expect(second.locator('#viewers')).to_have_text('2 views in sync')
                 await first.screenshot(path=results / 'studio-desktop.png', full_page=True)
+                # The image and LED overlay must stay aligned in both views.
+                photo = first.locator('#garage-photo')
+                await photo.evaluate('img => img.decode()')
+                assert await photo.evaluate('img => img.naturalWidth === 2042 && img.naturalHeight === 770')
+                overlay = first.locator('#room-canvas')
+                assert await overlay.bounding_box() == await photo.bounding_box()
+                await first.locator('#expand-garage').click()
+                await first.wait_for_function("() => document.fullscreenElement?.id === 'garage'")
+                assert await overlay.bounding_box() == await photo.bounding_box()
+                await first.locator('#garage').click()
+                await first.wait_for_function("() => !document.fullscreenElement")
                 # Preview orientation is local and never changes the controller.
                 direction = first.locator('#direction')
                 before = (await (await first.request.get(url + '/api/state')).json())['settings']
@@ -179,6 +190,11 @@ async def main():
                 await first.locator('.nav-link[data-view="studio"]').click()
                 await first.locator('[data-brightness="0"]').click()
                 await expect(second.locator('#brightness-value')).to_have_text('0')
+                await first.wait_for_function("""() => {
+                    const canvas = document.getElementById('room-canvas');
+                    return !canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+                        .data.some(value => value !== 0);
+                }""")
                 await first.locator('#inspect-strip').click()
                 await expect(first.locator('#full-strip > span.off')).to_have_count(100)
                 await first.keyboard.press('Escape')

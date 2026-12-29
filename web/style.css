@@ -509,25 +509,32 @@ h1 > span {
 .garage {
   position: relative;
   flex: none;
-  aspect-ratio: 3;
+  aspect-ratio: 2042 / 770;
   margin-block: auto;
   isolation: isolate;
   background: #0d1216;
 }
-.garage svg, .garage canvas {
+.garage img, .garage canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.garage svg { opacity: .83; }
 .garage canvas { mix-blend-mode: screen; }
-.garage::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(#10171a, transparent 12%, transparent 92%, #10171a);
-  pointer-events: none;
+.garage:fullscreen {
+  background: #06090b;
+  cursor: zoom-out;
+}
+.garage:fullscreen > * {
+  margin: auto;
+  width: min(100vw, 100vh * 2042 / 770);
+  height: auto;
+  aspect-ratio: 2042 / 770;
+}
+.preview-tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 .room-caption {
   padding: 6px 24px 10px;
