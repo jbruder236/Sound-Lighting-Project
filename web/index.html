@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#121411" />
+    <meta name="theme-color" content="#101416" />
     <title>Sound Lighting · Studio</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
@@ -42,7 +42,7 @@
           ><span id="device-status">Finding your Pi</span>
         </div>
         <div class="sidebar-foot">
-          <span>Made for the atmosphere.</span
+          <span>Garage studio</span
           ><button
             class="icon-button"
             id="help-open"
@@ -81,11 +81,11 @@
                 <span class="tiny-line"></span> THE LIGHTING STUDIO
               </div>
               <h1 id="studio-heading">
-                A little light.<br /><span>A whole different feeling.</span>
+                Garage <span>lighting</span>
               </h1>
             </div>
             <p>
-              Find your color. Follow the music.<br />Make the space your own.
+              Window &nbsp; / &nbsp; Ceiling beam &nbsp; / &nbsp; Workbench
             </p>
           </div>
           <div class="studio-grid">
@@ -100,16 +100,113 @@
                   ><i class="status-dot"></i> WAITING</span
                 >
               </div>
-              <canvas
-                id="room-canvas"
-                aria-label="Illustrative room illuminated by the LED command colors"
-                role="img"
-              ></canvas>
+              <div class="garage">
+                <svg viewBox="0 0 900 300" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="deck" x2="0" y2="1">
+                      <stop stop-color="#373434"/><stop offset="1" stop-color="#131a1e"/>
+                    </linearGradient>
+                    <linearGradient id="bay" x2="0" y2="1">
+                      <stop stop-color="#161f28"/><stop offset="1" stop-color="#080d13"/>
+                    </linearGradient>
+                    <pattern id="studs" width="42" height="200" patternUnits="userSpaceOnUse">
+                      <path fill="#382e29" d="M0 0h42v200H0z"/>
+                      <path stroke="#2c2522" stroke-width="2" d="M12 0v200M18 32v90M36 70v120"/>
+                      <path fill="#151718" d="M0 0h11v200H0z"/>
+                      <path fill="#665141" d="M1 0h5v200H1z"/>
+                    </pattern>
+                    <pattern id="blinds" width="8" height="6" patternUnits="userSpaceOnUse">
+                      <path stroke="#869194" stroke-width="2" d="M0 1H8"/>
+                      <path stroke="#344652" stroke-width="3" d="M0 4H8"/>
+                    </pattern>
+                    <pattern id="holes" width="7" height="7" patternUnits="userSpaceOnUse">
+                      <circle cx="3" cy="3" r="1" fill="#768085"/>
+                    </pattern>
+                    <radialGradient id="heater-glow">
+                      <stop stop-color="#ff6010" stop-opacity=".5"/><stop offset="1" stop-color="#ff6010" stop-opacity="0"/>
+                    </radialGradient>
+                    <g id="wheel">
+                      <circle r="36" fill="#090e12" stroke="#525a60" stroke-width="2"/>
+                      <circle r="26" fill="#172029" stroke="#ada99b" stroke-width="2"/>
+                      <path stroke="#727e84" stroke-width="4" d="M-25 0H25M-13-22L13 22M13-22L-13 22"/>
+                      <circle r="14" fill="#1b2429" stroke="#777e80" stroke-width="2"/>
+                      <circle r="6" fill="#969c9a"/>
+                    </g>
+                    <g id="chest">
+                      <path fill="#0a0f13" stroke="#47535a" d="M0 0h106v70H0Z"/>
+                      <path stroke="#788388" stroke-width="2" d="M4 5h98M4 16h98M4 27h98M4 40h98M4 54h98"/>
+                      <path fill="#080c0f" d="M4 70h9v7H4zM93 70h9v7h-9z"/>
+                    </g>
+                  </defs>
+                  <!-- Framing and the view through the open overhead door. -->
+                  <path fill="url(#studs)" d="M0 0H900V300H0z"/>
+                  <path fill="url(#bay)" d="M244 95H661V246H244Z"/>
+                  <path fill="#1e3040" d="M319 143H579V229H319Z"/>
+                  <path fill="#101b25" d="M319 194l22-13 12 6 12-20-5 1 14-21 13 22-5-2 12 20 15-16 21 24 26-15 25 5 21-19 23 24 13-22-5 2 14-23 16 26-6-3 22 28v30H319Z"/>
+                  <path fill="#080f16" d="M319 179l45 17 33-10 36 19 65-17 33 9 48-29v63H319Z"/>
+                  <path fill="#3e4547" d="M244 103l75 40v86l-75 19zm417 0-82 40v86l82 19z"/>
+                  <path fill="#131a20" d="M251 117l61 31v78l-61 16zm403 0-68 31v78l68 16z"/>
+                  <path stroke="#34404a" stroke-width="5" d="M270 124v115m21-103v98m339-109v114m-23-103v98"/>
+                  <path stroke="#4e5554" stroke-width="4" d="M253 115H650M275 126H627M295 136H604M315 144H585"/>
+                  <g fill="#ffbc73"><circle cx="467" cy="208" r="1.7"/><circle cx="474" cy="208" r="1.7"/><circle cx="412" cy="213" r="1.2"/></g>
+                  <path fill="url(#deck)" d="M0 283L319 224H579L900 283V300H0Z"/>
+                  <path stroke="#111820" d="M380 225L273 300M510 225L616 300M180 251H720M39 276H861"/>
+                  <path fill="#241f1e" d="M0 0H900L663 99H236Z"/>
+                  <path stroke="#56463a" stroke-width="11" d="M0 0L236 98M129 0L288 98M248 0L345 98M382 0L418 98M510 0L481 98M656 0L546 98M810 0L605 98M900 10L666 98"/>
+                  <path stroke="#0e1417" stroke-width="6" d="M0 6L236 104M124 3L285 101M241 3L338 101M375 2L411 100M517 2L488 100M662 2L552 100M816 2L611 100M900 16L666 104"/>
+                  <path fill="#69513e" d="M0 21L235 82H672L900 21V44L672 106H235L0 44Z"/>
+                  <path fill="#282321" d="M0 43L235 104H672L900 43V51L672 112H235L0 51Z"/>
+                  <!-- Suspended board, straps and the twin heater elements. -->
+                  <path stroke="#989382" stroke-width="2" d="M221 0V43M400 0V43M585 0V41M720 0V41"/>
+                  <path fill="#acaca0" d="M146 26Q317 4 453 36Q475 46 445 49Q287 58 150 41Z"/>
+                  <path fill="#267180" d="M145 31Q352 20 458 42Q302 49 146 37Z"/>
+                  <path stroke="#b54e29" stroke-width="7" d="M217 18L224 48M398 25L402 51"/>
+                  <ellipse fill="url(#heater-glow)" cx="653" cy="42" rx="149" ry="51"/>
+                  <rect x="563" y="26" width="181" height="30" rx="4" fill="#13191c" stroke="#8b7970" stroke-width="3"/>
+                  <path stroke="#ff5914" stroke-width="7" d="M577 36H729M577 46H729"/>
+                  <path stroke="#ffdc88" stroke-width="2" d="M577 36H729M577 46H729"/>
+                  <path stroke="#593c2d" stroke-width="3" d="M599 30v22m53-22v22m53-22v22"/>
+                  <!-- Left window and stripped motorcycle. -->
+                  <path fill="url(#blinds)" stroke="#12181a" stroke-width="8" d="M81 83H194V194H81Z"/>
+                  <path fill="none" stroke="#9fa8a5" stroke-width="3" d="M82 82V194H194M92 82V194M181 82V194"/>
+                  <path stroke="#1e2322" stroke-width="7" d="M70 199H207"/>
+                  <ellipse cx="165" cy="281" rx="148" ry="9" fill="#080d12"/>
+                  <g transform="translate(70 241)" stroke-linejoin="round">
+                    <use href="#wheel"/><use href="#wheel" x="186"/>
+                    <path fill="none" stroke="#9fa7a5" stroke-width="6" d="M0 0L77-8L34-62L-9-71L66-58L144-85L186 0M142-90L136-107H119M-7-70L67-9L149-80"/>
+                    <path fill="#0c1419" stroke="#737879" stroke-width="2" d="M73-46L123-62L143-8L126 10H76L61-11Z"/>
+                    <path stroke="#747f80" stroke-width="3" d="M81-40l41-11M83-34l41-11M85-28l41-11M87-22l41-11"/>
+                    <circle cx="91" cy="-6" r="17" fill="#313d42" stroke="#10181c" stroke-width="4"/>
+                    <path fill="none" stroke="#b08455" stroke-width="5" d="M125-44Q165 9 132 15H53L-19-6"/>
+                    <path stroke="#bcc1b9" stroke-width="9" d="M-19-6L40 11"/>
+                    <path stroke="#2c363c" stroke-width="10" d="M151-72L177-18M25-57H65"/>
+                    <path fill="#ff4c36" d="M-16-83L-4-76L-15-71Z"/>
+                    <circle cx="164" cy="-77" r="11" fill="#12181d" stroke="#849190" stroke-width="3"/>
+                  </g>
+                  <!-- Bench, perforated tool wall, coiled cord and portrait display. -->
+                  <path fill="#11171b" d="M689 92H890V185H689Z"/>
+                  <path fill="url(#holes)" d="M689 92H890V185H689Z"/>
+                  <path stroke="#abb2ae" stroke-width="4" d="M707 112v34M721 112v26M735 112v19M851 117l19-9v34Z"/>
+                  <path stroke="#ce6a39" stroke-width="4" d="M700 110h41M707 135v14m14-20v11m14-17v10"/>
+                  <g stroke="#bc552e" fill="none" stroke-width="3">
+                    <ellipse cx="827" cy="127" rx="12" ry="21"/><ellipse cx="831" cy="127" rx="12" ry="21"/>
+                    <path d="M829 105q-24 40 11 64"/>
+                  </g>
+                  <path fill="#091419" stroke="#899794" stroke-width="2" d="M756 102h48v79h-48Z"/>
+                  <path fill="#21404c" d="M761 108h38v30h-38Z"/>
+                  <path stroke="#6addcc" stroke-width="2" fill="none" d="M763 128h5l3-5 5 10 4-19 6 15 3-4h8M762 146h30m-30 5h17m-17 5h34m-34 5h26m-26 5h13"/>
+                  <path fill="#10161b" d="M692 163h31v29h-31zM850 168h28v24h-28zM767 185h26v7h-26z"/>
+                  <use href="#chest" x="671" y="202"/><use href="#chest" x="780" y="202"/>
+                  <path fill="#b08358" d="M668 190H882L900 197H654Z"/>
+                  <path fill="#674435" d="M654 197H900V203H654Z"/>
+                </svg>
+                <canvas id="room-canvas" role="img"
+                  aria-label="Garage strip running beside the window, along the overhead beam and down by the workbench"></canvas>
+              </div>
               <div class="room-caption">
-                <span
-                  ><i class="small-cross">+</i> THE GARAGE
-                  <span class="room-caption-muted">/ LIGHT STUDY 01</span></span
-                ><span id="render-rate">— FPS</span>
+                <button id="direction" type="button" title="Flip the preview only. The physical strip stays unchanged." aria-describedby="direction-help">Bench → Window</button>
+                <span id="direction-help" hidden>Press to reverse the preview only. Group 1 starts at the first location.</span>
+                <span id="render-rate">— FPS</span>
               </div>
               <div class="strip-footer">
                 <div class="strip-heading">
@@ -652,7 +749,7 @@
           the existing audio feed and dims during silence.
         </p>
         <p>
-          <strong>The room is an illustration.</strong> Its colors follow the
+          <strong>The garage layout is approximate.</strong> Select the direction below the drawing to flip the preview on this device. The first location represents group 1. This leaves your lights unchanged. Colors follow the
           strip’s output commands. The block inspector shows every group, with
           brightness boosted on screen for readability.
         </p>

@@ -96,8 +96,7 @@ different in the browser inspector.
 Scrolling needs the updated `sequences.py`, `settings.py`, and
 `addy_bluetooth.py` on the Pi, followed by a light-service restart. Restart
 `sound-lighting-web.service` to reload its settings schema and SSH agent, then
-refresh the browser. Use the existing single-strip startup override
-(`--outputs pwm --count 100`, GPIO18). Old clients should be reopened after
+refresh the browser. Keep the existing single-strip startup override. Old clients should be reopened after
 updating their checkout. Before downgrading to code without scrolling, remove
 the `sequence_speed` field from the saved settings; older validators reject it.
 
@@ -107,12 +106,14 @@ dBFS trace, current and 10-second timing averages, hardware information, and
 expandable raw diagnostics. Rates and timings use the existing telemetry;
 missing readings stay unknown. These are not end-to-end latency measurements.
 
-The UI follows the confirmed installation: **strip 1, GPIO18 / pin 12, 100
-addressable groups**. Group count follows engine telemetry when available,
-otherwise an explicitly assumed 100. If the engine still advertises a second
-configured output, diagnostics report that configuration while previews show
-only the physically installed first strip. The studio does not change wiring
-or engine startup options.
+The garage drawing follows the first output reported by the Pi. The four
+approximate spans start at the bench (15%), cross the beam (49%), follow the
+window wall (20%) and drop beside the window (16%). Use **Bench → Window**
+to flip the drawing and compact strip together if group 1 is by the window.
+The browser remembers this choice locally. The inspector stays in electrical
+order, and the preview never changes the wiring or settings. The group count
+comes from telemetry, with an explicitly marked fallback of 100. Signal &
+health lists all reported output pins.
 
 Layouts adapt to desktop, tablet, and narrow screens. Native controls, visible
 focus, labeled inputs, dialog focus containment, Escape, and reduced-motion

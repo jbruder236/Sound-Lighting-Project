@@ -553,8 +553,8 @@ function render() {
   $("preview-note").textContent = !colors.length
     ? "Live output unavailable. Waiting for fresh LED commands."
     : state?.demo
-      ? "Simulated output · Illustrative room · Display colors boosted."
-      : "LED commands · Illustrative room · Display colors boosted.";
+      ? "Simulation · Approximate layout · Colors boosted for visibility."
+      : "Live commands · Approximate layout · Colors boosted for visibility.";
   renderMiniStrip(colors);
   if ($("strip-dialog").open) renderInspector(colors);
   renderSignal(live, d);
@@ -760,7 +760,12 @@ function renderSignal(live, d) {
     ? d.output_gpios.map((p) => `GPIO ${p}`).join(" · ")
     : "Unknown";
   const rows = [
-    ["Installed strip", "Strip 1 · GPIO 18 / pin 12"],
+    [
+      "Preview output",
+      live && Array.isArray(d.output_gpios) && d.output_gpios.length
+        ? `Garage · GPIO ${d.output_gpios[0]}`
+        : "Unknown",
+    ],
     [
       "Addressable groups",
       `${layout().blocks}${layout().known ? "" : " (assumed)"}`,
@@ -1221,129 +1226,96 @@ function requestPaint() {
 const resizeObserver = new ResizeObserver(requestPaint);
 resizeObserver.observe($("room-canvas"));
 resizeObserver.observe($("history-canvas"));
+// Estimated distances along the 10 m run, from the controller at the bench.
+// Coordinates use the garage drawing's viewBox. Keep groups in electrical
+// order in the inspector, even when the spatial preview is flipped.
+const route = [
+  [0, 672, 190],
+  [0.15, 672, 102],
+  [0.64, 235, 102],
+  [0.84, 70, 59],
+  [1, 70, 195],
+];
+const directionKey = "studio.windowFirst";
+let windowFirst = false;
+try {
+  windowFirst = localStorage.getItem(directionKey) === "true";
+} catch { /* Storage can be disabled in private windows. */ }
+
+function updateDirection() {
+  $("direction").textContent = windowFirst ? "Window → Bench" : "Bench → Window";
+  $("mini-strip").dir = windowFirst ? "ltr" : "rtl";
+  requestPaint();
+}
+$("direction").addEventListener("click", () => {
+  windowFirst = !windowFirst;
+  try {
+    localStorage.setItem(directionKey, String(windowFirst));
+  } catch { /* Keep the preference for this session. */ }
+  updateDirection();
+});
+updateDirection();
+
 function drawRoom() {
   const c = canvasContext($("room-canvas"));
   if (!c) return;
-  const { ctx, w, h } = c,
-    colors = liveColors();
+  const { ctx, w, h } = c;
   ctx.clearRect(0, 0, w, h);
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, "#152018");
-  bg.addColorStop(1, "#10170f");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-  // An abstract architectural study, not a model of the physical installation.
-  const corner = [w * 0.57, h * 0.49],
-    left = [-w * 0.08, h * 0.76],
-    right = [w * 1.08, h * 0.71];
-  ctx.fillStyle = "#172017";
-  ctx.beginPath();
-  ctx.moveTo(0, h);
-  ctx.lineTo(0, h * 0.86);
-  ctx.lineTo(corner[0], h * 0.69);
-  ctx.lineTo(w, h * 0.85);
-  ctx.lineTo(w, h);
-  ctx.fill();
-  ctx.strokeStyle = "#72836312";
-  ctx.lineWidth = 1;
-  for (let i = -3; i < 10; i++) {
-    ctx.beginPath();
-    ctx.moveTo(corner[0], h * 0.69);
-    ctx.lineTo((i * w) / 6, h * 1.15);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 5; i++) {
-    const y = h * (0.72 + i * 0.075);
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = "#748c6623";
-  ctx.beginPath();
-  ctx.moveTo(corner[0], h * 0.25);
-  ctx.lineTo(corner[0], h * 0.69);
-  ctx.lineTo(w, h * 0.85);
-  ctx.moveTo(corner[0], h * 0.69);
-  ctx.lineTo(0, h * 0.86);
-  ctx.stroke();
-  function point(t) {
-    return t < 0.57
-      ? [
-          left[0] + ((corner[0] - left[0]) * t) / 0.57,
-          left[1] + ((corner[1] - left[1]) * t) / 0.57,
-        ]
-      : [
-          corner[0] + ((right[0] - corner[0]) * (t - 0.57)) / 0.43,
-          corner[1] + ((right[1] - corner[1]) * (t - 0.57)) / 0.43,
-        ];
-  }
-  if (colors.length) {
-    ctx.save();
-    ctx.globalCompositeOperation = "screen";
-    for (
-      let i = 0;
-      i < colors.length;
-      i += Math.max(1, Math.floor(colors.length / 24))
-    ) {
-      if (colors[i] === "#000000") continue;
-      const p = point(i / (colors.length - 1 || 1)),
-        color = boosted(colors[i]);
-      const glow = ctx.createRadialGradient(
-        p[0],
-        p[1],
-        0,
-        p[0],
-        p[1],
-        w * 0.22,
-      );
-      glow.addColorStop(0, color + "31");
-      glow.addColorStop(0.38, color + "12");
-      glow.addColorStop(1, color + "00");
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, w, h);
+  const colors = liveColors().map(boosted);
+  if (windowFirst) colors.reverse();
+  const n = colors.length || layout().blocks;
+  const segments = [];
+  // Split at the real corners, even when a group spans a bend.
+  for (let k = 1; k < route.length; k++) {
+    const [start, x, y] = route[k - 1];
+    const [end, u, v] = route[k];
+    const point = (t) => {
+      const fraction = (t - start) / (end - start);
+      return [(x + (u - x) * fraction) * w / 900, (y + (v - y) * fraction) * h / 300];
+    };
+    for (let i = Math.floor(start * n); i < end * n; i++) {
+      const a = point(Math.max(start, i / n));
+      const b = point(Math.min(end, (i + 1) / n));
+      segments.push({ a, b, color: colors[i] });
     }
-    ctx.restore();
   }
+  ctx.save();
   ctx.lineCap = "round";
-  for (let pass = 0; pass < 3; pass++) {
-    ctx.save();
-    ctx.lineWidth = pass === 0 ? 13 : pass === 1 ? 4 : 1.7;
-    ctx.globalAlpha = pass === 0 ? 0.1 : pass === 1 ? 0.35 : 0.9;
-    for (let i = 0; i < (colors.length || 100); i++) {
-      const n = colors.length || 100,
-        a = point(i / n),
-        b = point((i + 0.92) / n);
-      ctx.strokeStyle = colors.length
-        ? colors[i] === "#000000"
-          ? "#263220"
-          : boosted(colors[i])
-        : "#3c5033";
+  ctx.globalCompositeOperation = "screen";
+  // Light reflected off the framing. Bound the number and area of gradients.
+  const step = Math.ceil(segments.length / 35);
+  const radius = Math.min(w * 0.13, h * 0.42);
+  for (let i = 0; i < segments.length; i += step) {
+    // Average the interval so repeating patterns cannot alias to one color.
+    const bucket = segments.slice(i, i + step);
+    const { a: [x, y] } = bucket[Math.floor(bucket.length / 2)];
+    const rgb = [1, 3, 5].map((offset) => Math.round(
+      bucket.reduce((sum, { color }) =>
+        sum + (color ? parseInt(color.slice(offset, offset + 2), 16) : 0), 0) / bucket.length,
+    ));
+    if (!rgb.some(Boolean)) continue;
+    const color = "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    glow.addColorStop(0, color + "58");
+    glow.addColorStop(0.45, color + "17");
+    glow.addColorStop(1, color + "00");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+  for (const [width, alpha] of [[21, 0.07], [9, 0.19], [4, 0.65], [1.7, 1]]) {
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width * Math.min(1.25, Math.max(0.7, w / 800));
+    for (const { a, b, color } of segments) {
+      const lit = color && color !== "#000000";
+      if (!lit && width > 1.7) continue;
+      ctx.strokeStyle = lit ? (width === 1.7 ? "#c1e4df" : color) : "#465051";
       ctx.beginPath();
       ctx.moveTo(...a);
       ctx.lineTo(...b);
       ctx.stroke();
     }
-    ctx.restore();
   }
-  ctx.strokeStyle = "#b1c49b26";
-  ctx.lineWidth = 0.6;
-  for (const [x, y] of [
-    [w * 0.13, h * 0.81],
-    [w * 0.85, h * 0.79],
-  ]) {
-    ctx.beginPath();
-    ctx.moveTo(x - 4, y);
-    ctx.lineTo(x + 4, y);
-    ctx.moveTo(x, y - 4);
-    ctx.lineTo(x, y + 4);
-    ctx.stroke();
-  }
-  const fade = ctx.createLinearGradient(0, 0, 0, h * 0.45);
-  fade.addColorStop(0, "#132018b0");
-  fade.addColorStop(1, "#13201800");
-  ctx.fillStyle = fade;
-  ctx.fillRect(0, 0, w, h * 0.45);
+  ctx.restore();
 }
 function drawHistory() {
   const c = canvasContext($("history-canvas"));
@@ -1379,7 +1351,7 @@ function drawHistory() {
     } else ctx.lineTo(x, y);
     previous = t;
   }
-  ctx.strokeStyle = "#d9f879";
+  ctx.strokeStyle = "#6be5cc";
   ctx.lineWidth = 1.7;
   ctx.stroke();
 }

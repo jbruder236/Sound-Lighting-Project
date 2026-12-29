@@ -48,6 +48,17 @@ async def main():
                 await expect(first.locator('#brightness')).to_be_enabled()
                 await expect(second.locator('#viewers')).to_have_text('2 views in sync')
                 await first.screenshot(path=results / 'studio-desktop.png', full_page=True)
+                # Preview orientation is local and never changes the controller.
+                direction = first.locator('#direction')
+                before = (await (await first.request.get(url + '/api/state')).json())['settings']
+                await expect(first.locator('#mini-strip')).to_have_attribute('dir', 'rtl')
+                await direction.click()
+                await expect(first.locator('#mini-strip')).to_have_attribute('dir', 'ltr')
+                await first.reload()
+                await expect(direction).to_have_text('Window → Bench')
+                await expect(first.locator('#mini-strip > span')).to_have_count(100)
+                assert (await (await first.request.get(url + '/api/state')).json())['settings'] == before
+                await direction.click()
                 await first.locator('[data-brightness="50"]').click()
                 await expect(second.locator('#brightness-value')).to_have_text('50')
                 await second.locator('#brightness').focus()
