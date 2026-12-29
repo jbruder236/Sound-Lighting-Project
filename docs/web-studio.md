@@ -49,11 +49,11 @@ its own boot startup.
 
 ## The interface
 
-**Studio** puts the atmosphere first. The architectural light study follows the
-actual RGB commands for installed strip 1. It is an illustration, not a model of
-the garage or a measurement of illumination. The compact strip overview leads
-to a block-by-block inspector. Colors are boosted on screen for readability;
-black stays off. Missing/stale engine status clears the output.
+**Studio** stacks the garage panorama, brightness and mode controls on portrait
+monitors. Wider landscape windows put the mode controls beside the preview.
+The panorama follows the first output’s commands. Select **Inspect output**
+to check individual groups. The preview boosts dim colors for visibility
+and clears the LED overlay when telemetry is unavailable.
 
 Master brightness has live dragging, keyboard adjustment, four quick levels,
 and Blackout. Sliders coalesce rapid edits into the newest value and wait for
@@ -61,23 +61,28 @@ acknowledgement. Escape during adjustment restores the value from the start
 of the gesture. Zero brightness is saved and remains dark after restarting.
 
 **Ambient** is the engine's Standby (`idle`) mode, renamed for the browser.
-It offers Aurora, Sunset, Ocean, Ember, Candy, Rainbow, White, and a custom color.
+All eight palettes and the first four saved patterns are available directly
+in Studio. Library shows every saved pattern.
 White exposes its warm/cool RGB tint; a custom color exposes a native color
 picker and a hex field. Choosing a palette in the library switches to Ambient.
 
 **Sound** exposes Flow, Warble, Punch, and Sections with illustrated motion
-cards and six frequency bands. Punch has an intensity slider; Sections has a
+cards and six frequency bands. The perspective plot interpolates the last
+four seconds of band levels, with the newest row in front. Its height uses a
+square-root scale to show quiet bands. The percentages below are the actual
+band levels. Reduced motion shows only the current row.
+Punch has an intensity slider. Sections has a
 5–60 Hz sample rate control. Sound dims in silence. It retains the selected
 ambient palette for the engine's existing missing-FFT fallback.
 
-**Color library** includes all palettes and your saved combos. The pattern
+**Library** includes all palettes and your saved combos. The pattern
 workshop supports 1–32 colors, hex/native pickers, 1–2000 groups per color,
 reordering, removal, and setting every block size at once. Every installed
 group appears in the draft preview. Editing does not affect the lights until
 **Save & apply**; Cancel and Escape leave the saved library unchanged. A stale
 draft cannot overwrite a library edited in another studio window.
 
-**Neon ants** is a selectable preset in **Color library → Color, on repeat**:
+**Neon ants** is a selectable preset in **Library → Patterns**:
 deep purple `#540d6e`, mint `#3bceac`, and pink `#ee4266`, one addressable group
 each. **Start marching** saves a reusable copy and starts it at 3 groups/second.
 Existing combos and brightness are preserved.

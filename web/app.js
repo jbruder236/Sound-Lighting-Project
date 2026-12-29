@@ -13,6 +13,7 @@ const validColor = (s) => typeof s === "string" && /^#[\da-f]{6}$/i.test(s);
 const numeric = (x, digits = 1) =>
   Number.isFinite(x) ? x.toFixed(digits) : "—";
 const icons = {
+  expand: '<path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>',
   studio:
     '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   palette:
@@ -88,36 +89,32 @@ const effects = [
     id: "flow",
     name: "Flow",
     label: "Smooth color",
-    title: "Let the colors breathe.",
     description:
-      "Bass, mids, and highs blend into broad, unhurried washes of color. An easy rhythm for the whole room.",
+      "Bass, mids and highs blend into slow sweeps of color.",
     art: '<path d="M0 35Q25 0 50 25T100 25T150 15M0 42Q25 7 50 32T100 32T150 22M0 49Q25 14 50 39T100 39T150 29"/>',
   },
   {
     id: "warble",
     name: "Warble",
-    label: "Center-out ripples",
-    title: "A ripple through the room.",
+    label: "Outward ripples",
     description:
-      "Gentle waves travel outward from the center. The music gives each ripple its color and movement.",
+      "Waves of color travel from the center to both ends.",
     art: '<path d="M0 30h18Q30 30 36 10Q42 0 48 30T72 30T96 30T120 30h30M0 40h18Q30 40 36 20Q42 10 48 40T72 40T96 40T120 40h30"/>',
   },
   {
     id: "punch",
     name: "Punch",
-    label: "Feel every accent",
-    title: "Give the beat a little bite.",
+    label: "Beat accents",
     description:
-      "Fast attacks and expressive contrast follow musical accents. Adjust the intensity from gentle to vivid.",
+      "Beats trigger quick bursts of contrasting color.",
     art: '<path d="M0 35h22l7-20 9 30 12-40 12 40 8-20 9 10h25l9-15 8 25 9-10h20"/>',
   },
   {
     id: "sections",
     name: "Sections",
     label: "Color in motion",
-    title: "A moving memory of the music.",
     description:
-      "Samples of musical color blend along the strip. A higher sample rate moves the contour faster.",
+      "Each sample moves the previous colors along the strip.",
     art: '<path d="M0 35h18V15h20v20h20V8h20v27h20V20h20v15h32M0 43h150"/>',
   },
 ];
@@ -150,8 +147,70 @@ const punchColors = [
 function paletteCard(p) {
   return `<button class="palette-card" data-palette="${p.id}" data-control aria-pressed="false" aria-label="${p.name} palette"><div class="palette-art art-${p.id}"><span class="palette-art-label">${p.tag}</span><span class="palette-check" aria-hidden="true">✓</span></div><div class="palette-meta"><span><strong>${p.name}</strong><small>${p.subtitle}</small></span><span aria-hidden="true">↗</span></div></button>`;
 }
-$("studio-palettes").innerHTML = palettes.slice(0, 4).map(paletteCard).join("");
+$("studio-palettes").innerHTML = palettes.map(paletteCard).join("");
 $("library-palettes").innerHTML = palettes.map(paletteCard).join("");
+// Render each palette once. A folded ribbon of fine contours picks up the
+// palette colors, with depth shading from the changing slope of the folds.
+const pigments = [
+  ["#50ffe5", "#3a82ff", "#bd82ff"],
+  ["#ff397a", "#ff794a", "#ffe793"],
+  ["#174fea", "#39c6ff", "#3bffd3"],
+  ["#cd164a", "#ff591f", "#ffba59"],
+  ["#8565ff", "#f066ff", "#ff88a1"],
+  ["#ff5c75", "#ffb149", "#6ff26d", "#2ccde2", "#af7af6"],
+  ["#ffa551", "#fff5d0", "#bbe4ff"],
+  ["#57eeff", "#b99dff", "#ff75a3", "#ffcb64"],
+];
+function paintPalettes() {
+  palettes.forEach(({ id }, i) => {
+    const art = document.createElement("canvas");
+    art.width = 480;
+    art.height = 440;
+    const ctx = art.getContext("2d");
+    const tint = ctx.createLinearGradient(-184, -80, 184, 80);
+    pigments[i].forEach((color, j, list) => tint.addColorStop(j / (list.length - 1), color));
+    ctx.fillStyle = "#090d19";
+    ctx.fillRect(0, 0, 480, 440);
+    ctx.fillStyle = pigments[i][1];
+    ctx.globalAlpha = 0.16;
+    ctx.fillRect(0, 0, 480, 440);
+    ctx.lineWidth = 1.4;
+    ctx.save();
+    ctx.translate(240, 220);
+    ctx.rotate([-.62, .26, -.22, -.97, .67, -.46, .25, .95][i]);
+    for (let line = 0; line <= 115; line++) {
+      const z = line / 115;
+      const y = (z - .5) * 460;
+      const phase = i * 1.3 + z * 4.2;
+      ctx.beginPath();
+      ctx.moveTo(-390, 420);
+      for (let x = -390; x <= 390; x += 5) {
+        const u = x / 190;
+        const ridge = 93 * Math.sin(u * 1.8 + phase)
+          + 43 * Math.cos(u * (i % 3 + 1) - phase * 1.1);
+        ctx.lineTo(x, y + ridge);
+      }
+      ctx.lineTo(390, 420);
+      ctx.fillStyle = "#090d19";
+      ctx.globalAlpha = .8;
+      ctx.fill();
+      ctx.fillStyle = tint;
+      ctx.globalAlpha = .08 + .74 * Math.pow(Math.sin(7 * z + i), 4);
+      ctx.fill();
+      ctx.strokeStyle = tint;
+      ctx.globalAlpha = .5;
+      ctx.stroke();
+    }
+    ctx.restore();
+    for (const tile of $$(".art-" + id)) {
+      const copy = art.cloneNode();
+      copy.setAttribute("aria-hidden", "true");
+      copy.getContext("2d").drawImage(art, 0, 0);
+      tile.prepend(copy);
+    }
+  });
+}
+paintPalettes();
 $("effect-grid").innerHTML = effects
   .map(
     (e) =>
@@ -447,7 +506,7 @@ function render() {
     d = state?.status || {};
   const live = connected && !d.stale;
   const piConnected = connected && !!(d.control_connected ?? !d.stale);
-  $("demo-badge").hidden = !state?.demo;
+
   $("viewers").textContent =
     `${state?.clients || 1} ${state?.clients === 1 ? "view" : "views"} in sync`;
   $("connection-pill").innerHTML =
@@ -497,18 +556,13 @@ function render() {
       : s.scene === "sequence"
         ? s.combo
         : palette?.name || "Your atmosphere";
-    $("room-description").textContent = sound
-      ? effect.label + " · Let the music lead."
-      : s.scene === "sequence"
-        ? "Your colors. Your rhythm. On repeat."
-        : palette?.note || "";
     updateRange("brightness", Math.round((s.brightness / 255) * 100));
     updateRange("white", s.white);
     updateRange("punch", s.punch);
     updateRange("sections_hz", s.sections_hz, " Hz");
     updateRange("sequence_speed", s.sequence_speed ?? 0);
     $("brightness-caption").textContent =
-      s.brightness === 0 ? "LIGHTS OFF" : "BRIGHTNESS";
+      s.brightness === 0 ? "Lights off" : "Brightness";
     for (const el of $$("[data-brightness]"))
       el.classList.toggle(
         "selected",
@@ -539,9 +593,6 @@ function render() {
     }
     $("punch-control").hidden = effect.id !== "punch";
     $("sections-control").hidden = effect.id !== "sections";
-    $("effect-detail-label").textContent =
-      `${effect.name.toUpperCase()} / ${effect.label.toUpperCase()}`;
-    $("effect-detail-title").textContent = effect.title;
     $("effect-detail-description").textContent = effect.description;
     renderCombos();
   }
@@ -549,13 +600,19 @@ function render() {
   $("preview-badge").innerHTML =
     `<i class="status-dot ${colors.length ? "online" : "offline"}"></i>${state?.demo ? "SIMULATED" : colors.length ? "LIVE OUTPUT" : "UNAVAILABLE"}`;
   $("render-rate").textContent = `${live ? numeric(d.render_hz, 0) : "—"} FPS`;
-  $("strip-count").textContent = `${layout().blocks} addressable groups`;
+  $("strip-count").textContent = `${layout().blocks} LED groups`;
   $("preview-note").textContent = !colors.length
     ? "Live output unavailable. Waiting for fresh LED commands."
     : state?.demo
       ? "Simulation · Approximate layout · Colors boosted for visibility."
       : "Live commands · Approximate layout · Colors boosted for visibility.";
   renderMiniStrip(colors);
+  const tint = $("view-studio").style;
+  for (const [key, pos] of [["--west", 0.18], ["--east", 0.82]]) {
+    const index = Math.floor((windowFirst ? pos : 1 - pos) * colors.length);
+    const color = colors[index];
+    tint.setProperty(key, color && color !== "#000000" ? boosted(color) : "#6498bd");
+  }
   if ($("strip-dialog").open) renderInspector(colors);
   renderSignal(live, d);
   requestPaint();
@@ -584,6 +641,14 @@ function renderCombos() {
   ]);
   if (signature === combosSignature) return;
   combosSignature = signature;
+  $("quick-patterns").hidden = !s.combos.length;
+  $("pattern-list").innerHTML = s.combos.slice(0, 4).map((combo, i) => {
+    const active = s.scene === "sequence" && s.combo === combo.name;
+    const stripes = patternColors(combo, 32).map((color) =>
+      `<i style="background:${boosted(color)}"></i>`).join("");
+    return `<button data-apply-combo="${i}" data-control aria-pressed="${active}">
+      <span class="swatch">${stripes}</span><span>${escapeHTML(combo.name)}</span></button>`;
+  }).join("");
   const presetCards = (state.combo_presets || [])
     .map((preset) => {
       const colors = patternColors(preset.combo, 40);
@@ -676,6 +741,7 @@ function renderSignal(live, d) {
         ? `${Math.round(value * 100)}%`
         : "—";
     });
+  sampleSurface(sound && receiving ? levels : []);
   $("audio-state").textContent = receiving
     ? levels.some((v) => v > 0)
       ? "Following the music"
@@ -1219,13 +1285,17 @@ function requestPaint() {
   paintQueued = true;
   requestAnimationFrame(() => {
     paintQueued = false;
-    if (currentView === "studio") drawRoom();
+    if (currentView === "studio") {
+      drawRoom();
+      if (!$("sound-controls").hidden) drawSurface();
+    }
     if (currentView === "signal") drawHistory();
   });
 }
 const resizeObserver = new ResizeObserver(requestPaint);
 resizeObserver.observe($("room-canvas"));
 resizeObserver.observe($("history-canvas"));
+resizeObserver.observe($("surface"));
 // Approximate distances from the controller, projected onto the 2042 × 770
 // panorama. Extra vertices follow the edges of the beam and window trim.
 const route = [
@@ -1394,6 +1464,101 @@ function drawRoom() {
   }
   ctx.restore();
 }
+// Last four seconds of band levels. The perspective grid interpolates the
+// six measured bands, with the latest sample nearest the viewer.
+const slices = [];
+function sampleSurface(levels) {
+  const now = performance.now();
+  while (slices.length && now - slices[0].time > 4000) slices.shift();
+  if (levels.length !== bandNames.length) {
+    slices.length = 0;
+    return;
+  }
+  if (slices.length && now - slices.at(-1).time < 80) return;
+  slices.push({
+    time: now,
+    levels: levels.map((v) => Number.isFinite(v) ? clamp(v, 0, 1) : 0),
+  });
+}
+
+function drawSurface() {
+  const c = canvasContext($("surface"));
+  if (!c) return;
+  const { ctx, w, h } = c;
+  ctx.clearRect(0, 0, w, h);
+  const colors = state?.settings?.frequency_style === "punch" ? punchColors : bandColors;
+  const gradient = ctx.createLinearGradient(0, 0, w, 0);
+  colors.forEach((color, i) => gradient.addColorStop((i + 0.5) / 6, color));
+  const now = slices.at(-1)?.time || 0;
+  $("surface-state").textContent = !slices.length ? "No signal"
+    : reducedMotion.matches ? "Current levels" : "4 s history";
+  const rows = reducedMotion.matches ? slices.slice(-1) : slices;
+  function project(x, value, depth) {
+    const zoom = 1 / (1 + depth * 0.44);
+    return [
+      w * (0.5 + (x - 0.5) * zoom),
+      h * (0.96 - (depth * 0.74 + Math.sqrt(value) * 0.63) * zoom),
+    ];
+  }
+  ctx.save();
+  ctx.strokeStyle = "#9cb8da24";
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (let i = 0; i <= 24; i++) {
+    ctx.moveTo(...project(i / 24, 0, 1));
+    ctx.lineTo(...project(i / 24, 0, 0));
+    ctx.moveTo(...project(0, 0, i / 24));
+    ctx.lineTo(...project(1, 0, i / 24));
+  }
+  ctx.stroke();
+  let previous;
+  for (const row of rows) {
+    const depth = (now - row.time) / 4000;
+    const values = [0, ...row.levels, 0];
+    const points = [];
+    // Anchor the six band centers above their meters, taper at the edges.
+    for (let j = 0; j <= 96; j++) {
+      const x = j / 96;
+      const u = x < 1 / 12 ? 12 * x : x > 11 / 12 ? 12 * x - 5 : 6 * x + 0.5;
+      const k = Math.min(6, Math.floor(u));
+      const mix = (1 - Math.cos(Math.PI * (u - k))) / 2;
+      points.push(project(x, values[k] * (1 - mix) + values[k + 1] * mix, depth));
+    }
+    const edge = new Path2D();
+    edge.moveTo(...points[0]);
+    for (let j = 1; j < points.length; j++) edge.lineTo(...points[j]);
+    const face = new Path2D(edge);
+    face.lineTo(...project(1, 0, 0));
+    face.lineTo(...project(0, 0, 0));
+    face.closePath();
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = "#0c101b";
+    ctx.fill(face);
+    ctx.globalAlpha = 0.026;
+    ctx.fillStyle = gradient;
+    ctx.fill(face);
+    ctx.strokeStyle = gradient;
+    if (previous) {
+      ctx.globalAlpha = 0.42 * (1 - depth);
+      ctx.beginPath();
+      for (let j = 0; j <= 96; j += 2) {
+        ctx.moveTo(...previous[j]);
+        ctx.lineTo(...points[j]);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.15 + 0.85 * (1 - depth);
+    if (depth === 0) {
+      ctx.shadowColor = "#a6bfff99";
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 2;
+    }
+    ctx.stroke(edge);
+    previous = points;
+  }
+  ctx.restore();
+}
+
 function drawHistory() {
   const c = canvasContext($("history-canvas"));
   if (!c) return;
