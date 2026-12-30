@@ -5,7 +5,7 @@ import math
 import os
 from pathlib import Path
 import tempfile
-from flow import MIN_SPEED, DEFAULT_SPEED, MAX_SPEED
+from flow import DEFAULT_MOTION, DEFAULT_PULSE
 from sections import MIN_HZ, MAX_HZ, DEFAULT_HZ
 from sequences import ColorCombo, DEFAULT_COMBOS, MAX_COMBOS, MAX_SEQUENCE_SPEED
 
@@ -31,7 +31,8 @@ class Settings:
     combos: tuple[ColorCombo, ...] = DEFAULT_COMBOS
     combo: str = DEFAULT_COMBOS[0].name
     sequence_speed: float = 0.
-    flow_speed: int = DEFAULT_SPEED
+    flow_motion: int = DEFAULT_MOTION
+    flow_pulse: int = DEFAULT_PULSE
 
     @property
     def selected_combo(self):
@@ -65,12 +66,9 @@ class Settings:
             raise ValueError('color_source must be palette or spectrum')
         if merged['frequency_style'] not in ('flow', 'warble', 'punch', 'sections'):
             raise ValueError('frequency_style must be flow, warble, punch, or sections')
-        if type(merged['flow_speed']) is not int or not MIN_SPEED <= merged['flow_speed'] <= MAX_SPEED:
-            raise ValueError(f'flow_speed must be an integer from {MIN_SPEED} to {MAX_SPEED}')
-        if type(merged['punch']) is not int or not 0 <= merged['punch'] <= 100:
-            raise ValueError('punch must be an integer from 0 to 100')
-        if type(merged['color_delta']) is not int or not 0 <= merged['color_delta'] <= 100:
-            raise ValueError('color_delta must be an integer from 0 to 100')
+        for key in ('flow_motion', 'flow_pulse', 'punch', 'color_delta'):
+            if type(merged[key]) is not int or not 0 <= merged[key] <= 100:
+                raise ValueError(f'{key} must be an integer from 0 to 100')
         if type(merged['sections_hz']) is not int or not MIN_HZ <= merged['sections_hz'] <= MAX_HZ:
             raise ValueError(f'sections_hz must be an integer from {MIN_HZ} to {MAX_HZ}')
         color = merged['color']
@@ -98,6 +96,9 @@ def saved_settings(raw):
     # File migration only: obsolete settings never enter the mode engine.
     if isinstance(values, dict):
         values.pop('quiet_seconds', None)
+        # The old travel limit used different units. Start at Balanced even
+        # if the previous slider had been pushed to its limit.
+        values.pop('flow_speed', None)
         if values.get('behavior') == 'auto':
             values['behavior'] = 'sound'
     return Settings.parse(values)

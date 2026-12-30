@@ -10,16 +10,27 @@ from settings import Settings, SettingsWatcher, atomic_json, read_settings
 
 
 class SettingsTests(unittest.TestCase):
-    def test_flow_speed_round_trip_and_migration(self):
-        self.assertEqual(Settings.parse({'punch': 82, 'color_delta': 90}).flow_speed, 16)
+    def test_old_travel_limit_migrates_to_balanced_without_resetting_other_settings(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'settings.json'
-            for speed in (5, 16, 28):
-                atomic_json(path, asdict(Settings.parse({'flow_speed': speed})))
-                self.assertEqual(read_settings(path).flow_speed, speed)
-        for speed in (0, 4, 29, True, 12.5, '16', None):
-            with self.subTest(speed=speed), self.assertRaises(ValueError):
-                Settings.parse({'flow_speed': speed})
+            other = dict(behavior='sound', brightness=128, punch=82, color_delta=90)
+            for speed in (5, 13, 28):
+                atomic_json(path, dict(other, flow_speed=speed))
+                migrated = read_settings(path)
+                self.assertEqual(migrated, Settings.parse(other))
+                self.assertEqual((migrated.flow_motion, migrated.flow_pulse), (50, 50))
+                self.assertNotIn('flow_speed', asdict(migrated))
+            atomic_json(path, dict(other, flow_speed=5, flow_motion=0, flow_pulse=100))
+            saved = read_settings(path)
+            atomic_json(path, asdict(saved))
+            self.assertEqual((saved.flow_motion, saved.flow_pulse), (0, 100))
+            self.assertEqual(read_settings(path), saved)
+
+    def test_flow_controls_require_integer_percentages(self):
+        for key in ('flow_motion', 'flow_pulse'):
+            for value in (-1, 101, True, 12.5, '16', None):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    Settings.parse({key: value})
 
     def test_sections_rate_bounds_defaults_and_saved_settings(self):
         self.assertEqual(Settings.parse({'color_delta': 90}).sections_hz, 10)

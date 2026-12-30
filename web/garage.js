@@ -125,24 +125,25 @@ function lightStrip(scene, uniform) {
   scene.add(mesh);
 }
 
-function updateStrip(uniform, colors) {
+function updateStrip(uniform, colors, master) {
   const count = Math.max(1, colors.length);
   if (uniform.value?.image.width !== count) {
     uniform.value?.dispose();
     uniform.value = new T.DataTexture(new Uint8Array(count * 12), count, 3);
     uniform.value.minFilter = uniform.value.magFilter = T.LinearFilter;
   }
-  fillStrip(uniform.value.image.data, colors);
+  fillStrip(uniform.value.image.data, colors, master);
   uniform.value.needsUpdate = true;
 }
 
 // The display boosts dim LEDs without introducing a nonzero black level.
-export function fillStrip(data, colors) {
+export function fillStrip(data, colors, master = 0) {
   const count = Math.max(1, colors.length);
   for (let i = 0; i < count; i++) {
     const value = parseInt(colors[i]?.slice(1) || "0", 16);
     const rgb = [value >> 16, (value >> 8) & 255, value & 255];
-    const peak = Math.max(...rgb);
+    // For Flow, lift the entire strip together to keep the pulse intact.
+    const peak = Math.max(master, ...rgb);
     const gain = peak ? (peak / 255) ** -0.62 : 0;
     for (let j = 0; j < 3; j++) data[4 * i + j] = Math.round(rgb[j] * gain);
     data[4 * i + 3] = 255;
@@ -400,7 +401,7 @@ export function createGarage(canvas, context, repaint) {
       failed = false;
       room.restore();
     },
-    draw(colors, bands) {
+    draw(colors, bands, master = 0) {
       const w = canvas.clientWidth,
         h = canvas.clientHeight;
       if (!w || !h) return;
@@ -419,7 +420,7 @@ export function createGarage(canvas, context, repaint) {
         cache.setSize(width, height);
         pass = 0;
       }
-      const key = width + "x" + height + colors.join("") + (bands || []).join(",");
+      const key = width + "x" + height + "/" + master + colors.join("") + (bands || []).join(",");
       const count = moving || software ? 1 : samples.length;
       if (pass >= count && key === signature) return;
       if (pass < count) {
@@ -434,7 +435,7 @@ export function createGarage(canvas, context, repaint) {
         if (++pass < count) repaint();
       }
       signature = key;
-      updateStrip(strip, colors);
+      updateStrip(strip, colors, master);
       for (let i = 0; i < 6; i++)
         levels.value[i] = Number.isFinite(bands?.[i]) ? Math.sqrt(clamp(bands[i], 0, 1)) : 0;
       renderer.render(scene, camera);

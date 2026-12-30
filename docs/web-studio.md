@@ -67,13 +67,24 @@ White exposes its warm/cool RGB tint; a custom color exposes a native color
 picker and a hex field. Choosing a palette in the library switches to Ambient.
 
 **Sound** exposes Flow, Warble, Punch, and Sections with illustrated motion
-cards and six frequency bands. **Flow speed** limits how far colors can travel
-in one second. The default of **16%/s** works out to about 16 groups per
-second on a 100-group strip. Try 8–12%/s for less movement or 20–24%/s for
-more. Speed changes are saved across windows and leave brightness, audio
-analysis and the other effects alone. Deploy the updated settings reader
-and `flow.py` to both hosts before using the slider. Older versions reject
-the `flow_speed` field in saved settings.
+cards and six frequency bands. In **Flow**, adjust the two sliders independently.
+
+| Control | 0% | 50% · Balanced | 100% |
+| --- | --- | --- | --- |
+| Color motion | Slow drift | Broad sweeps that follow changes in the mix | Fast, wide shifts |
+| Brightness pulse | Steady during playback | Accents lift quickly and fade gently | Deep dips between accents |
+
+**Balanced** resets both to 50%. It leaves master brightness, sound mode and
+the other effects alone. Try 30% motion with 60% pulse to keep the color
+changes relaxed while emphasizing the beat. For more movement with almost
+steady light, try 70% motion with 15% pulse. The [renderer](spectrum.md#flow--warble--punch)
+continues to dim during silence. The garage and strip previews boost dim
+master levels while keeping each group's relative brightness visible.
+
+Both sliders sync across windows and survive a restart. Update the settings
+reader and `flow.py` on both hosts together. Saved `flow_speed` values are
+retired when loading older files, so both new controls start at Balanced.
+Older builds reject files containing `flow_motion` and `flow_pulse`.
 
 Punch has an intensity slider. Sections has a
 5–60 Hz sample rate control. Sound dims in silence. It retains the selected
@@ -292,7 +303,7 @@ rejection, malformed settings, body limits, request-origin protections, asset
 isolation, and bounded queues. Graphics tests cover meter response, the
 history limit, camera clearance, geometry, reflected color and blackout.
 Browser checks exercise all cameras, both spectrum modes, simulated GPU
-stalls, WebGL loss and recovery, controls without WebGL, Flow speed sync,
+stalls, WebGL loss and recovery, controls without WebGL, Flow control sync and reset,
 conflict handling, phone and portrait layouts up to 1080 × 1920,
 all-block blackout, closing and reopening views,
 and backend restart and reconnection. Browser screenshots are written to

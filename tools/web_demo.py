@@ -38,14 +38,14 @@ class DemoBackend(Backend):
                                     s.sequence_speed if s.scene == 'sequence' and s.behavior == 'idle' else 0.)
         if s.behavior == 'sound' and s.frequency_style == 'flow':
             # Browser snapshots are slower than the Pi. Advance the same Flow
-            # calculation in short steps so the speed control behaves alike.
+            # calculation in short steps so both controls behave alike.
             if self.flow is None:
                 self.flow = Flow(100)
             elapsed = min(.25, now - self.last_frame)
             steps = max(1, math.ceil(elapsed * 60))
             for _ in range(steps):
                 self.flow.update(elapsed / steps, {'bands': bands, 'rms': .04 + bands[0] * .1},
-                                 s.threshold, s.flow_speed)
+                                 s.threshold, s.flow_motion, s.flow_pulse)
             colors = ['#' + ''.join(f'{round(c):02x}' for c in rgb) for rgb in self.flow.frame()]
         else:
             self.flow = None
@@ -75,7 +75,8 @@ class DemoBackend(Backend):
         return dict(stale=False, state='running', updated_at=time.time(),
                     control_connected=True, blocks_per_strip=100, strip_count=1,
                     output_gpios=[18], strip_preview=colors, scene=s.scene,
-                    behavior=s.behavior, frequency_style=s.frequency_style, flow_speed=s.flow_speed,
+                    behavior=s.behavior, frequency_style=s.frequency_style,
+                    flow_motion=s.flow_motion, flow_pulse=s.flow_pulse,
                     sequence_speed=s.sequence_speed, sequence_offset=offset,
                     brightness_percent=round(s.brightness / 255 * 100),
                     effect_active=sound, mode='sound' if sound else 'idle',

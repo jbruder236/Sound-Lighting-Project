@@ -1,71 +1,112 @@
-"""A continuous spectrum with a speed limit on how fast the colors travel."""
+"""A spatial, music-driven gradient with independent color and light envelopes."""
 import colorsys
 import math
 from itertools import accumulate
 
 from spectrum import PUNCH_HUES
 
-# Maximum travel in percent of the strip per second, independent of render Hz.
-MIN_SPEED, DEFAULT_SPEED, MAX_SPEED = 5, 16, 28
-BAND_COUNT = len(PUNCH_HUES)
-EVEN = tuple(i / BAND_COUNT for i in range(1, BAND_COUNT))
+DEFAULT_MOTION = 50
+DEFAULT_PULSE = 50
+BANDS = len(PUNCH_HUES)
 HUE_STEPS = tuple(b - a for a, b in zip(PUNCH_HUES, PUNCH_HUES[1:]))
-SOFTNESS = .17  # Width scale of each overlapping hue transition.
 
 
-def boundaries(bands):
-    """Let each band occupy a share of the strip, in frequency order."""
-    # Compress peaks a little so quieter highs can keep some room next to bass.
-    weights = [b ** .70 for b in bands]
-    total = sum(weights)
-    # Keep the five boundaries separated even for a pure tone. Allow the
-    # outer transitions to move off the ends so a solo can fill the room.
-    return [1.30 * (.83 * partial / total + .17 * anchor) - .15
-            for partial, anchor in zip(accumulate(weights), EVEN)]
+def approach(current, target, blend, limit):
+    """Ease toward the target without exceeding the per-frame travel budget."""
+    return current + limit * math.tanh((target - current) * blend / limit)
 
 
 class Flow:
     def __init__(self, count):
         self.positions = [i / (count - 1) for i in range(count)] if count > 1 else [.5]
-        self.edges = None
-        self.velocity = [0.] * len(EVEN)
-        self.target = None
+        self.bands = self.hues = None
+        self.quiet = 0.
+        self.levels = self.values = None
 
-    def update(self, dt, features, threshold=.003, speed=DEFAULT_SPEED):
-        if not features or features['rms'] < threshold or not max(features['bands']):
-            # Keep the last audible colors while the engine fades the gain.
-            self.velocity = [0.] * len(EVEN)
-            self.target = None
+    def update(self, dt, features, threshold=.003, motion=DEFAULT_MOTION, pulse=DEFAULT_PULSE):
+        if dt <= 0:
             return
+        if not features or features['rms'] < threshold or not max(features['bands']):
+            # Hold the displayed frame during gaps. After a pause, learn the
+            # next track's spectral balance and level from its own first note.
+            self.quiet += dt
+            if self.quiet >= 1.8:
+                self.bands = self.levels = None
+            return
+        self.quiet = 0.
+        dt = min(dt, 1 / 30)
+        total = sum(features['bands'])
+        bands = [b / total for b in features['bands']]
+        self._color(dt, bands, motion / 100)
+        self._light(dt, bands, features['rms'], pulse / 100)
 
-        goals = boundaries(features['bands'])
-        if self.edges is None:
-            self.edges = goals.copy()
-        if self.target is None:
-            self.target = self.edges.copy()
+    def _color(self, dt, bands, motion):
+        # Compare each band to the last few seconds. A high note can open
+        # up the cool end even in a bass-heavy mix. The floor keeps very
+        # small traces of a normally absent band from taking over.
+        if self.bands is None:
+            self.bands = bands.copy()
+            self.reference = bands.copy()
+        follow = 1 - math.exp(-dt / (.035 + .32 * (1 - motion) ** 2))
+        drift = 1 - math.exp(-dt / 3)
+        weights = []
+        for i, b in enumerate(bands):
+            self.bands[i] += (b - self.bands[i]) * follow
+            self.reference[i] += (b - self.reference[i]) * drift
+            weights.append(self.bands[i] ** (1 + 1.4 * motion)
+                           / (.04 + self.reference[i]) ** (.4 + 1.3 * motion))
 
-        # Respond on the current FFT frame. Ease reversals, cap actual travel,
-        # and discard excess time after a stall instead of jumping to catch up.
-        dt = max(0., min(dt, 1 / 30))
-        blend = 1 - math.exp(-dt / .030)
-        limit = speed / 100
-        for i, goal in enumerate(goals):
-            self.target[i] += (goal - self.target[i]) * blend
-            error = self.target[i] - self.edges[i]
-            direction = math.tanh(error / (.17 * limit))
-            self.velocity[i] += (direction - self.velocity[i]) * blend
-            self.edges[i] += self.velocity[i] * limit * dt
+        # A band owns its share of the gradient. Sample further inside it
+        # at higher motion so strong colors can spread past either end.
+        total = sum(weights)
+        edges = [v / total for v in accumulate(weights[:-1])]
+        span = .94 - .54 * motion
+        goals = []
+        for x in self.positions:
+            u = .5 + (x - .5) * span
+            hue = PUNCH_HUES[0]
+            for edge, step in zip(edges, HUE_STEPS):
+                hue += .5 * step * (1 + math.tanh((u - edge) / .15))
+            goals.append(hue)
+        if self.hues is None:
+            self.hues = goals
+        else:
+            # Stay on the ordered red-to-magenta arc. Circular shortcuts
+            # would split adjacent groups when their targets cross 180°.
+            limit = dt * (15 + 45 * motion + 225 * motion ** 2) / 360
+            blend = 1 - math.exp(-dt / (.05 + .60 * (1 - motion) ** 2))
+            self.hues = [approach(a, b, blend, limit) for a, b in zip(self.hues, goals)]
+
+    def _light(self, dt, bands, rms, pulse):
+        # Log differences track musical dynamics independently of recording
+        # level. Mix in local accents so a kick and a hi-hat light different
+        # parts of the room even when the overall RMS stays the same.
+        log_rms = math.log(rms)
+        power = [log_rms + .5 * math.log(.05 + b) for b in bands]
+        if self.levels is None:
+            self.levels = power.copy()
+        if self.values is None:
+            self.values = [1 - .47 * pulse] * BANDS
+        drift = 1 - math.exp(-dt / 1.8)
+        attack = 1 - math.exp(-dt / .065)
+        release = 1 - math.exp(-dt / .20)
+        for i, level in enumerate(power):
+            self.levels[i] += (level - self.levels[i]) * drift
+            accent = math.tanh((1.2 + 1.2 * pulse) * (level - self.levels[i]))
+            goal = 1 - .47 * pulse * (1 - accent)
+            value = self.values[i]
+            blend = attack if goal > value else release
+            self.values[i] = approach(value, goal, blend, dt * (.7 + 2.6 * pulse))
 
     def frame(self):
-        # Sum soft, ordered steps on the hue wheel. Every group keeps full
-        # saturation and value. The engine applies silence and master gain once.
-        if self.edges is None:
-            self.edges = list(EVEN)
+        if self.hues is None:
+            self.hues = [PUNCH_HUES[-1] * x for x in self.positions]
+            self.values = [1.] * BANDS
         pixels = []
-        for x in self.positions:
-            hue = PUNCH_HUES[0]
-            for edge, step in zip(self.edges, HUE_STEPS):
-                hue += .5 * step * (1 + math.tanh((x - edge) / SOFTNESS))
-            r, g, b = colorsys.hsv_to_rgb(hue, 1., 1.)
-            pixels.append((255 * r, 255 * g, 255 * b))
+        for x, hue in zip(self.positions, self.hues):
+            # Interpolate the six overlapping pools of light.
+            u = x * (BANDS - 1)
+            i = min(BANDS - 2, int(u))
+            value = self.values[i] + (u - i) * (self.values[i + 1] - self.values[i])
+            pixels.append(colorsys.hsv_to_rgb(hue, 1., 255 * value))
         return pixels

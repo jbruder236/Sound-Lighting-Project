@@ -3,10 +3,10 @@
 `feature/spectral-color` builds on `TUI`. Select **Flow**, **Warble**, or **Punch** in the dashboard’s **Effect** row,
 with **Sound** enabled, to let musical frequency balance shape the strip’s color.
 Choose **Flow** for smooth musical color, **Warble** for gentle ripples, or **Punch** for adjustable contrast.
-In Sound mode, the brightness slider sets the absolute RGB output level during
-playback. Music changes colors and motion without reducing that level at lower
-speaker volume. Silence still fades to a low glow; zero brightness stays off.
-Standby retains its ambient shading.
+In Sound mode, master brightness limits the output. Flow can pulse below that
+level as the mix changes. Warble, Punch and Sections keep each lit group's peak
+channel at the master during playback. All four fade during silence and stay
+dark at zero brightness. Standby retains its ambient shading.
 
 ## Is it viable?
 
@@ -48,30 +48,47 @@ Flow, Warble, and Punch use the same color mapping:
 
 ## Flow / Warble / Punch
 
-**Flow** gives each band a region of the strip. When bass rises, the red
-end expands. More treble gives the blue and magenta end room to grow.
-The colors stay in frequency order and overlap in a continuous gradient.
-Volume changes alone leave the hue and peak RGB level steady.
+**Flow** spreads warmer tones across the strip as bass builds and brings
+in cooler ones when higher notes stand out. It follows relative changes in
+the mix. A sustained, unchanging signal settles to a steady glow.
 
-**Flow speed** sets a maximum travel distance per second, from **5% to
-28%** of the strip. The default is **16%/s**, about 16 groups per second
-on a 100-group strip. Set it in Studio or with `sudo lights flow-speed 16`.
-Older settings files use the default. The saved integer `flow_speed`
-is independent of `punch`, `sections_hz` and brightness.
+| Setting | Minimum | Balanced | Maximum |
+| --- | --- | --- | --- |
+| Color motion (`flow_motion`) | 0% · slow drift | 50% · smooth sweeps | 100% · fast and expansive |
+| Brightness pulse (`flow_pulse`) | 0% · steady | 50% · moderate depth | 100% · deep swells |
 
-The [Flow renderer](../RpiLightStripCodes/flow.py) raises each band weight to
-the power 0.70 and normalizes the six weights. Their cumulative shares set
-five target boundaries, with 17% of the spacing reserved for even coverage.
-Soft transitions can extend beyond the strip ends. Each boundary responds
-on the current frame. Two 30 ms filters ease the target and the direction
-of travel. After a stall, motion advances by at most 1/30 second. Flow
-does its smoothing in position and hue, so it skips the Punch RGB filter.
+Use Studio's **Balanced** button to restore both defaults, or run
+`sudo lights flow-motion 50` and `sudo lights flow-pulse 50`. The settings
+are independent. Both accept integers from 0 to 100. Loading an older file
+retires `flow_speed`, preserving the other settings. The next save writes
+the new controls.
 
-During a short gap the last colors hold. Gain waits 160 ms, then eases
-toward the 8% quiet glow with a 300 ms time constant. Sound returns with
-a 140 ms rise. Master blackout still takes effect on the next settings
-update. Entering Flow from another effect or regaining the FFT feed blends
-from the previous colors for 450 ms. That blend only runs on entry.
+**Color.** The [renderer](../RpiLightStripCodes/flow.py) normalizes the
+six bands and compares each with its own three-second running average.
+Stronger bands claim more of a continuous red-to-magenta gradient. A
+quiet high note can stand out in a bass-heavy mix. Turning up motion
+increases that emphasis, widens the sweeps and shortens the filters.
+Each group eases along the same ordered hue scale, with a speed limit of
+15°/s at minimum, 93.75°/s at Balanced and 285°/s at maximum. It starts
+responding on the current FFT frame and advances by at most 1/30 second
+after a stall. See [timing and replay measurements](latency.md#flow-response).
+
+**Light.** Six independent envelopes compare log RMS and local band
+accents against a 1.8-second running level. A kick can lift one end of
+the room while a higher note lifts the other. The engine interpolates
+between them. The 65 ms attack and 200 ms release are filter time
+constants. A separate rate limit bounds the change to 3.34 percentage
+points per 60 Hz tick at Balanced. At this setting an audible passage
+can use 53–100% of the master. At maximum pulse the range is 6–100%.
+A constant recording gain above the detection threshold cancels out.
+Flow bypasses the final per-group normalization used by other effects.
+
+**Gaps and transitions.** Short gaps hold the last frame. After 160 ms,
+the engine eases the gain toward 8% with a 300 ms time constant. A pause
+of at least 1.8 seconds clears the recording reference for the next track.
+Sound returns with a 140 ms rise. Switching between Flow and other Sound
+effects, including FFT loss and recovery, blends from the last displayed
+frame for 450 ms. Blackout still takes effect on the next settings update.
 
 **Warble** uses a fixed 45% Punch base with ripples traveling from the
 center to both ends of each strip. Bass slows the ripples and brighter
@@ -143,7 +160,7 @@ Selected garage output ─┬─ speaker (AUX, HomePod, or Bose)
                                              ↓
                                   Pi colors / motion / quiet detection
                                              ↓
-                                  absolute brightness slider → LEDs
+                                  master brightness slider → LEDs
 ```
 
 The FFT runs in a separate laptop user service, independent of the dashboard.

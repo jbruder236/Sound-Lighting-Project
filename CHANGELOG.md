@@ -16,9 +16,14 @@
   Widen the aisle, fit the ladder against the studs, and hang the heater
   level from its joist. Keep strip inspection and controls available during
   WebGL loss and redraw the room when the context returns.
-- Give Flow its own speed control. Limit color travel to 16% of the strip per
-  second by default, adjust between 5% and 28%, and hold the glow through
-  short gaps between notes. Preserve the capture and LED cadence.
+- Replace Flow’s travel limit with separate **Color motion** and **Brightness
+  pulse** sliders. Both run from 0 to 100% and start at 50%. **Balanced**
+  restores both in one click. Existing files with a travel limit load with
+  these defaults and keep their master brightness and other settings.
+- Let the mix reshape the whole gradient, with smooth limits on rapid changes.
+  Give local accents a quick rise and a slower release. Hold short gaps,
+  preserve the pulse in the preview and fade through FFT loss or recovery.
+  Keep the capture and LED cadence.
 - Model the bend in the LED run above the window. Separate individual strip
   commands from their near and far reflections. Cache lighting between moves
   and refine large views when the camera settles.

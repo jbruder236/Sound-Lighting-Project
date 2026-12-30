@@ -96,7 +96,7 @@ const effects = [
     name: "Flow",
     label: "Smooth color",
     description:
-      "Set how far colors can travel along the strip each second.",
+      "Color follows the mix. Brightness follows the accents.",
     art: '<path d="M0 35Q25 0 50 25T100 25T150 15M0 42Q25 7 50 32T100 32T150 22M0 49Q25 14 50 39T100 39T150 29"/>',
   },
   {
@@ -473,10 +473,15 @@ function liveColors() {
     return [];
   return colors.slice(0, n);
 }
-function boosted(color) {
+// A shared reference lets soft notes look softer even at low master levels.
+function flowMaster() {
+  const s = state?.settings;
+  return s?.behavior === "sound" && s.frequency_style === "flow" ? s.brightness : 0;
+}
+function boosted(color, master = 0) {
   if (!validColor(color)) return "#30382a";
   const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  const peak = Math.max(...rgb);
+  const peak = Math.max(master, ...rgb);
   return peak
     ? "#" +
         rgb
@@ -489,7 +494,7 @@ function boosted(color) {
     : "#000000";
 }
 function updateRange(id, value) {
-  const suffix = id === "sections_hz" ? " Hz" : id === "flow_speed" ? "%/s" : "";
+  const suffix = id === "sections_hz" ? " Hz" : id.startsWith("flow_") ? "%" : "";
   const el = $(id);
   if (
     !editing.has(id) &&
@@ -507,9 +512,7 @@ function updateRange(id, value) {
     "aria-valuetext",
     id === "sequence_speed"
       ? speedLabel(el.value)
-      : id === "flow_speed"
-        ? `${el.value} percent of the strip per second`
-        : `${el.value}${id === "brightness" ? " percent" : suffix}`,
+      : `${el.value}${id === "brightness" || suffix === "%" ? " percent" : suffix}`,
   );
 }
 function speedLabel(value) {
@@ -572,7 +575,8 @@ function render() {
         : palette?.name || "Your atmosphere";
     updateRange("brightness", Math.round((s.brightness / 255) * 100));
     updateRange("white", s.white);
-    updateRange("flow_speed", s.flow_speed);
+    updateRange("flow_motion", s.flow_motion);
+    updateRange("flow_pulse", s.flow_pulse);
     updateRange("punch", s.punch);
     updateRange("sections_hz", s.sections_hz);
     updateRange("sequence_speed", s.sequence_speed ?? 0);
@@ -609,6 +613,7 @@ function render() {
     $("flow-control").hidden = effect.id !== "flow";
     $("punch-control").hidden = effect.id !== "punch";
     $("sections-control").hidden = effect.id !== "sections";
+    $("effect-detail-description").classList.toggle("sr-only", effect.id === "flow");
     $("effect-detail-description").textContent = effect.description;
     renderCombos();
   }
@@ -636,13 +641,14 @@ function render() {
 function renderMiniStrip(colors) {
   const n = Math.min(layout().blocks, 200); // Compact overview; inspector retains every group.
   const strip = $("mini-strip");
+  const master = flowMaster();
   if (strip.children.length !== n)
     strip.replaceChildren(
       ...Array.from({ length: n }, () => document.createElement("span")),
     );
   [...strip.children].forEach((el, i) => {
     el.style.background = colors.length
-      ? boosted(colors[Math.floor((i * colors.length) / n)])
+      ? boosted(colors[Math.floor((i * colors.length) / n)], master)
       : "#30382a";
   });
 }
@@ -1014,6 +1020,8 @@ document.addEventListener("click", (event) => {
     queueChanges({
       brightness: Math.round((Number(button.dataset.brightness) * 255) / 100),
     });
+  if (button.id === "flow-balanced")
+    queueChanges({ flow_motion: 50, flow_pulse: 50 }, "Balanced Flow restored");
   if (button.dataset.sequenceSpeed !== undefined)
     queueChanges({ sequence_speed: Number(button.dataset.sequenceSpeed) });
   if (button.dataset.applyPreset) applyPreset(button.dataset.applyPreset);
@@ -1127,18 +1135,19 @@ function patternColors(combo, count, offset = 0) {
       ] || "#000000",
   );
 }
-function blockMarkup(colors) {
+function blockMarkup(colors, master = 0) {
   return colors
     .map(
       (color, i) =>
-        `<span class="${color === "#000000" ? "off" : ""}" style="background:${boosted(color)}" title="Group ${i + 1}: ${color}" aria-label="Group ${i + 1}: ${color}">${color === "#000000" ? "×" : ""}</span>`,
+        `<span class="${color === "#000000" ? "off" : ""}" style="background:${boosted(color, master)}" title="Group ${i + 1}: ${color}" aria-label="Group ${i + 1}: ${color}">${color === "#000000" ? "×" : ""}</span>`,
     )
     .join("");
 }
 function renderInspector(colors) {
-  const key = colors.join("");
+  const master = flowMaster();
+  const key = master + colors.join("");
   if (key !== lastInspector || !$("full-strip").children.length) {
-    $("full-strip").innerHTML = blockMarkup(colors);
+    $("full-strip").innerHTML = blockMarkup(colors, master);
     lastInspector = key;
   }
   $("full-strip-note").textContent = colors.length
@@ -1448,7 +1457,7 @@ function drawRoom() {
   const bands = colors.length && d?.spectrum === "receiving" && state.settings?.behavior === "sound"
     ? d.spectrum_bands : [];
   try {
-    workshop.draw(colors, bands);
+    workshop.draw(colors, bands, flowMaster());
   } catch (error) {
     console.warn("Garage renderer unavailable", error);
     showGarage("3D stopped. Reload the page to try again. The strip controls are available.");

@@ -32,8 +32,10 @@ def main():
     behavior.add_argument('value', choices=('standby', 'idle', 'sound'))
     effect = commands.add_parser('effect', help='Sound effect: Flow, Warble, Punch, or Sections')
     effect.add_argument('value', choices=('flow', 'warble', 'punch', 'sections'))
-    pace = commands.add_parser('flow-speed', help='Maximum Flow travel (5..28 percent of the strip per second)')
-    pace.add_argument('value', type=int)
+    motion = commands.add_parser('flow-motion', help='Flow color motion (0..100, gentle to vivid)')
+    motion.add_argument('value', type=int)
+    pulse = commands.add_parser('flow-pulse', help='Flow brightness pulse (0..100, steady to deep)')
+    pulse.add_argument('value', type=int)
     rate = commands.add_parser('sections-rate', help='Sections sampling rate (5..60 Hz)')
     rate.add_argument('value', type=int)
     threshold = commands.add_parser('threshold', help='Normalized RMS sound threshold')
@@ -69,8 +71,8 @@ def main():
             values['behavior'] = 'idle' if args.value == 'standby' else args.value
         elif args.command == 'effect':
             values.update(frequency_style=args.value, color_source='spectrum')
-        elif args.command == 'flow-speed':
-            values['flow_speed'] = args.value
+        elif args.command in ('flow-motion', 'flow-pulse'):
+            values[args.command.replace('-', '_')] = args.value
         elif args.command == 'sections-rate':
             values['sections_hz'] = args.value
         else:

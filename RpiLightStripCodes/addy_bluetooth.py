@@ -319,6 +319,7 @@ def main():
         if initial.behavior == 'sound' and initial.frequency_style == 'flow':
             state.gain = .08
         flow = None
+        transition = None
         punch = Punch(start)
         warble = Warble()
         sections = Sections(start, args.count, initial.sections_hz)
@@ -368,23 +369,18 @@ def main():
                                                      config.sequence_speed if sequence_active else 0.)
             marching = sequence_active and config.sequence_speed > 0
             if strip is not None:
-                if flow_mode and features:
-                    if flow is None:
-                        flow = Flow(pixel_count)
-                        flow_start = now
-                        entry = (absolute_sound_pixels(previous_pixels, 1.)
-                                 if previous_pixels is not None else None)
-                    flow.update(dt, features, config.threshold, config.flow_speed)
+                use_flow = flow_mode and features is not None
+                if use_flow != (flow is not None):
+                    flow = Flow(pixel_count) if use_flow else None
+                    transition = display_pixels
+                    transition_start = now
+                if use_flow:
+                    flow.update(dt, features, config.threshold, config.flow_motion, config.flow_pulse)
                     previous_pixels = np.asarray(flow.frame())
-                    # Crossfade only when switching effects or regaining FFT.
-                    # Steady Flow already eases motion in strip coordinates.
-                    if entry is not None:
-                        t = min(1., (now - flow_start) / .45)
-                        previous_pixels = entry + (previous_pixels - entry) * (t * t * (3 - 2 * t))
-                        if t == 1.:
-                            entry = None
+                    # Flow has already shaped the light at each group. Normalizing
+                    # here would erase both the pulse and the spatial accents.
+                    display_pixels = previous_pixels * state.gain
                 else:
-                    flow = None
                     if section_mode:
                         pixels = sections.frame(pixel_count, args.count, state.gain)
                     elif fast and features:
@@ -398,10 +394,17 @@ def main():
                     # Marching preserves whole groups and black gaps.
                     previous_pixels = desired if marching else smooth_pixels(
                         previous_pixels, desired, dt, fast=bool(fast and features), quiet=state.mode == 'quiet')
-                # Normalize after RGB smoothing so color transitions and music
-                # volume cannot multiply down the user's brightness setting.
-                display_pixels = (absolute_sound_pixels(previous_pixels, state.gain)
-                                  if fast else previous_pixels)
+                    display_pixels = (absolute_sound_pixels(previous_pixels, state.gain)
+                                      if fast else previous_pixels)
+                # Blend the actual commands across both edges of Flow, including
+                # FFT loss and recovery. Never lift a dim frame to full on exit.
+                if not fast:
+                    transition = None
+                if transition is not None:
+                    t = min(1., (now - transition_start) / .45)
+                    display_pixels = transition + (display_pixels - transition) * (t * t * (3 - 2 * t))
+                    if t == 1.:
+                        transition = None
                 brightness = master_brightness(brightness, config.brightness, dt)
                 strip.setBrightness(round(brightness))
                 for i, rgb in enumerate(display_pixels):
@@ -422,7 +425,7 @@ def main():
                         'mode': state.mode, 'behavior': config.behavior, 'color': config.color,
                         'white': config.white, 'color_source': config.color_source,
                         'frequency_style': config.frequency_style,
-                        'flow_speed': config.flow_speed,
+                        'flow_motion': config.flow_motion, 'flow_pulse': config.flow_pulse,
                         'punch': config.punch,
                         'color_delta': config.color_delta,
                         'sections_hz': config.sections_hz,

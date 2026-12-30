@@ -38,10 +38,10 @@ resizes, and moves between workspaces normally; it no longer forces a floating s
 | Control | What happens |
 | --- | --- |
 | Mode / S / R | Standby shows palette/color controls; Sound shows musical effects and stays dim while quiet. |
-| Effect / F | Sound offers Flow (F), Warble, Punch, and Sections. Warble adds gentle center-out ripples. Sections expands narrow song palettes around a slowly adapting 30-second color reference, then blends their movement across all 100 controllable blocks per strip. Its Sample rate slider ranges from 5–60 Hz, default 10 Hz; higher values move the contour faster. Punch exposes its intensity slider beside the effect buttons. |
+| Effect / F | Sound offers Flow (F), Warble, Punch, and Sections. The Flow hint shows the motion and pulse percentages set in [Studio](web-studio.md) or via `lights flow-motion` and `lights flow-pulse`. Warble adds gentle center-out ripples. Sections expands narrow song palettes around a slowly adapting 30-second color reference, then blends their movement across all 100 controllable blocks per strip. Its Sample rate slider ranges from 5–60 Hz, default 10 Hz; higher values move the contour faster. Punch exposes its intensity slider beside the effect buttons. |
 | Palette | Shown only in Standby, with colored swatches. The choice is retained as the fallback during FFT outages. |
 | Palette → Combos | Choose a saved repeating sequence, or open New combo / Edit combo to set its colors, order, and LED blocks per color. |
-| Brightness | Absolute light level during Sound playback, independent of speaker volume. Music changes color and motion; silence still dims. Drag for live updates; Shift-drag is finer. Arrows change 1%, PgUp/PgDn 10%, Home/End reach the limits. Zero stays dark, including after reboot. |
+| Brightness | Master level during Sound playback. Flow can pulse below this level. Set Brightness pulse to 0% in Studio for steady output while music plays. Silence still dims. Drag for live updates; Shift-drag is finer. Arrows change 1%, PgUp/PgDn 10%, Home/End reach the limits. Zero stays dark, including after reboot. |
 | Punch · gentle ↔ vivid | Shown beside Effect → Punch. 0 is gentle, 50 is the balanced tuning, 100 is most vivid; fast attack stays constant. |
 | White · warm ↔ cool | Choose Palette → White, then drag or use arrow keys to adjust its tint. 0 is warm, 100 cool; 50 preserves the original Workshop white. |
 | Color / C | A separate dialog with a hex field, live swatch, and eight presets. Apply selects Custom. Cancel or Escape changes nothing. |

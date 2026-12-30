@@ -135,10 +135,14 @@ async def main():
                 await expect(first.locator('#brightness-value')).to_have_text('51')
                 await first.locator('[data-mode="sound"]').click()
                 await expect(second.locator('#sound-controls')).to_be_visible()
-                await expect(first.locator('#flow_speed-value')).to_have_text('16%/s')
-                await first.locator('#flow_speed').fill('11')
-                await first.locator('#flow_speed').dispatch_event('change')
-                await expect(second.locator('#flow_speed-value')).to_have_text('11%/s')
+                for control in ('flow_motion', 'flow_pulse'):
+                    await expect(first.locator(f'#{control}-value')).to_have_text('50%')
+                await first.locator('#flow_motion').fill('93')
+                await first.locator('#flow_motion').dispatch_event('change')
+                await expect(second.locator('#flow_motion-value')).to_have_text('93%')
+                await expect(second.locator('#flow_pulse-value')).to_have_text('50%')
+                await second.locator('#flow_pulse').press('Home')
+                await expect(first.locator('#flow_pulse-value')).to_have_text('0%')
                 await expect(second.locator('#brightness-value')).to_have_text('51')
                 await first.locator('[data-effect="sections"]').click()
                 await expect(second.locator('#flow-control')).to_be_hidden()
@@ -197,11 +201,18 @@ async def main():
                 # Tall monitors should show the live scene and the entire deck together.
                 await first.locator('[data-effect="flow"]').click()
                 await expect(first.locator('#flow-control')).to_be_visible()
-                await expect(first.locator('#flow_speed-value')).to_have_text('11%/s')
+                await expect(first.locator('#flow_motion-value')).to_have_text('93%')
+                await expect(first.locator('#flow_pulse-value')).to_have_text('0%')
+                await first.get_by_role('button', name='Restore Balanced Flow').click()
+                for page in (first, second):
+                    await expect(page.locator('#flow_motion-value')).to_have_text('50%')
+                    await expect(page.locator('#flow_pulse-value')).to_have_text('50%')
+                    await expect(page.locator('#brightness-value')).to_have_text('51')
                 for width, height in [(768, 1366), (900, 1600), (1080, 1800), (1080, 1920)]:
                     await first.set_viewport_size({'width': width, 'height': height})
                     await expect(first.locator('#studio-bands')).to_be_in_viewport(ratio=1)
-                    await expect(first.locator('#flow_speed')).to_be_in_viewport(ratio=1)
+                    for control in ('flow_motion', 'flow_pulse', 'flow-balanced'):
+                        await expect(first.locator('#' + control)).to_be_in_viewport(ratio=1)
                     rect = await scene.bounding_box()
                     assert rect['width'] > width * .93 and rect['height'] >= height * .28
                     assert rect == await first.locator('#garage').bounding_box()
@@ -388,7 +399,7 @@ async def main():
                 await expect(reopened.locator('#brightness-value')).to_have_text('0')
                 assert not errors, errors
                 await browser.close()
-            print('PASS: two timing windows, four camera positions, GPU backpressure, spectrum styles, cached scene, 3D orbit, zoom, reset, fullscreen, 3D only, WebGL loss and recovery, Flow speed, two-view sync, sliders, effects, colors, patterns, marching preset/speed/pause/drafts, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
+            print('PASS: two timing windows, four camera positions, GPU backpressure, spectrum styles, cached scene, 3D orbit, zoom, reset, fullscreen, 3D only, WebGL loss and recovery, Flow motion, pulse and reset, two-view sync, sliders, effects, colors, patterns, marching preset/speed/pause/drafts, cancel/conflicts, responsive layouts, blackout, persistence, disconnect/reconnect; no browser errors.')
         finally:
             if server.returncode is None:
                 server.terminate()

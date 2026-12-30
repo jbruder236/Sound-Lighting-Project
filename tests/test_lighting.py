@@ -120,7 +120,7 @@ class SceneTests(unittest.TestCase):
         np.testing.assert_allclose(pixels, [[0, 0, 0], [20.4, 10.2, 0]])
         self.assertTrue(np.isfinite(pixels).all())
 
-    def test_all_sound_effects_reach_the_same_brightness_after_color_smoothing(self):
+    def test_non_flow_effects_reach_the_same_brightness_after_color_smoothing(self):
         features = {'rms': .02, 'bands': [.3, .1, .2, .1, .2, .1]}
         punch, sections = lighting.Punch(0), lighting.Sections(0)
         state = lighting.LightState(0)
@@ -129,9 +129,7 @@ class SceneTests(unittest.TestCase):
             punch.update(now, features)
             sections.update(now, features)
             state.update(now, features['rms'], fast=True)
-        flow = lighting.Flow(100)
-        flow.update(1 / 60, features)
-        effects = [punch.frame(100, features, state.gain), flow.frame(),
+        effects = [punch.frame(100, features, state.gain),
                    sections.frame(100, 100, state.gain),
                    lighting.frame(100, now, state)]
         warble = lighting.Warble()

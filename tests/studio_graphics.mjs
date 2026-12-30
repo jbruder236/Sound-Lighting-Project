@@ -186,3 +186,13 @@ test("reflection rows blend locally, while off groups and blackout stay black", 
   fillStrip(empty, ["#ff0000"]);
   assert.equal(empty[8], 255);
 });
+
+test("Flow boosts a dim master once and preserves local light contrast", () => {
+  const data = new Uint8Array(24);
+  fillStrip(data, ["#804000", "#402000"], 128);
+  assert.ok(data[0] > 128 && data[0] < 255);
+  close(data[0], 2 * data[4], 1.1);
+  assert.equal(data[1], data[4]);
+  fillStrip(data, ["#000000", "#000000"], 128);
+  assert.ok(data.every((x, i) => i % 4 === 3 || x === 0));
+});

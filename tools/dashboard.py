@@ -131,7 +131,7 @@ class Dashboard(App):
                                     yield Button('New combo…', compact=True, id='new-combo')
                         yield Label('Brightness', id='brightness-label')
                         yield Slider(round(self.initial.brightness / 255 * 100), id='brightness-slider',
-                                     tooltip='Absolute light level, independent of speaker volume · silence dims · Shift-drag fine · arrows ±1 · wheel ±2 · PgUp/PgDn ±10 · Esc cancels drag')
+                                     tooltip='Master level · Flow can pulse below this · silence dims · Shift-drag fine · arrows ±1 · wheel ±2 · PgUp/PgDn ±10 · Esc cancels drag')
                         with Vertical(id='white-control'):
                             yield Label('White · warm ↔ cool')
                             yield Slider(self.initial.white, id='white-slider', gradient=('#ff7828', '#bedcff'),
@@ -237,7 +237,7 @@ class Dashboard(App):
         self.query_one('#standby-preview').display = not sound
         for value in ('flow', 'warble', 'punch', 'sections'):
             self.query_one('#frequency-' + value, Button).variant = 'primary' if config.frequency_style == value else 'default'
-        self.query_one('#effect-hint', Static).update(dict(flow=f'Smooth color · {config.flow_speed}%/s max', warble='Center-out ripples', punch='Adjustable contrast', sections=f'Blended colors · {config.sections_hz} samples/s')[config.frequency_style])
+        self.query_one('#effect-hint', Static).update(dict(flow=f'Motion {config.flow_motion}% · Pulse {config.flow_pulse}%', warble='Center-out ripples', punch='Adjustable contrast', sections=f'Blended colors · {config.sections_hz} samples/s')[config.frequency_style])
         for name in ('spectrum-pane', 'stats-panel', 'monitor'):
             self.query_one('#' + name).display = sound
         self.query_one('#telemetry-column').display = sound

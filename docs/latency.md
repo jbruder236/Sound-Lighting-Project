@@ -47,39 +47,69 @@ are separate from frames skipped during playback.
 
 ## Flow response
 
-Flow now responds to the current FFT while limiting how far each color
-boundary can move. With a mixed spectrum switching to bass at constant RMS,
-88 of 100 group commands changed on the first 60 Hz tick at 80% brightness.
-A sustained note takes longer to spread. At the default speed, a boundary can
-cover at most 16% of the strip in one second. See the
-[response tests](../tests/test_flow.py) and [Flow settings](spectrum.md#flow--warble--punch).
+**Balanced** starts responding on the current FFT frame. In a mixed-to-bass
+step at constant RMS and 80% master brightness, all 100 group commands
+changed on the first 60 Hz tick. The colors take longer to complete the sweep.
+See the [response tests](../tests/test_flow.py) and
+[Flow settings](spectrum.md#flow--warble--punch).
 
-Two sets of six-band readings (3,916 and 2,535 frames) were replayed separately
-at 60 Hz through the former fixed 45% Punch path and through Flow at 16%/s.
-For each group and adjacent frame pair, the largest absolute R, G or B change
-was measured as a fraction of the full channel range, after sound normalization
-and before master brightness and integer rounding. The two runs were pooled
-without a transition between them.
+### Playback comparison
 
-| Measurement | Former Flow | Current Flow |
+Three sets of RMS and six-band readings (3,375, 3,615 and 2,715 frames)
+were replayed separately through each renderer at 60 Hz with 100 groups.
+The December 28 version used the fixed 45% Punch path and its original filters.
+The next version retained that path but accelerated its filters. The speed
+slider then introduced ordered regions. All three normalized every lit group
+back to full level. Balanced keeps the local brightness envelopes.
+
+| Flow version | Typical hue shift in 1 s | Per-frame RGB change, p95 | Largest change | Brightness, p5–p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Dec 28 (`2c767bf`) | 16.5° | 4.39% | 15.49% | 100–100% |
+| Faster filters (`ee87957`) | 21.4° | 8.27% | 26.69% | 100–100% |
+| Travel limit (`4dcb931`), 16%/s | 7.2° | 1.32% | 1.98% | 100–100% |
+| Travel limit, 28%/s maximum | 9.1° | 2.18% | 3.57% | 100–100% |
+| **Balanced, 50% motion and pulse** | **18.2°** | **3.26%** | **5.06%** | **60–97%** |
+| Both controls at 0% | 6.0° | 0.42% | 0.42% | 100–100% |
+| Both controls at 100% | 32.7° | 8.10% | 11.90% | 18–96% |
+
+The typical shift is the median shortest distance around the hue wheel
+between a group's colors one second apart. The RGB measure takes the largest
+absolute channel change for each group on adjacent frames as a percentage
+of the full channel range. Brightness is the mean of the groups' peak RGB
+channels as a percentage of master. Measurements use the renderer output
+before master scaling and driver rounding. They pool audible passages
+(9,592 frames at RMS ≥ 0.003 with nonzero bands), excluding intervals
+across gaps or between samples. Actual results depend on the music.
+
+### On the Pi
+
+A separate synthetic benchmark timed 600 frames per version after 80
+warm-up frames, including Flow's color and light calculation, conversion
+to an array and application of gain. It excluded the other effects,
+capture, scheduling, transmission and disk writes.
+
+| 100 groups | Median | 95th percentile |
 | --- | ---: | ---: |
-| Channel change per group, median | 1.02% | 0.39% |
-| Channel change per group, 95th percentile | 4.79% | 1.01% |
-| Channel change per group, maximum | 12.74% | 2.26% |
-| Hue speed, 95th percentile | 181°/s | 37°/s |
+| Previous travel limit at 16%/s | 0.88 ms | 1.01 ms |
+| Balanced | 0.95 ms | 1.07 ms |
+| Both controls at 100% | 0.94 ms | 1.04 ms |
 
-On the Pi 4, a separate synthetic benchmark of 600 frames for 100 groups
-measured median color calculation time of 4.32 ms before and 0.95 ms after
-(4.63 and 1.19 ms at the 95th percentile). It included the shared Punch
-state update, color generation, applicable filters and normalization.
-It excluded capture, scheduling, LED transmission and disk writes.
+A 61-second live check at 50% master brightness showed a median 59.8 fps
+and 58.8 distinct FFT frames/s. The middle 90% of sampled brightness values
+ran from 61% to 97% of master. No group exceeded the selected level.
+The selected frame's time from Pi receipt to render start was 39.1 ms
+at the median and 60.6 ms at the 95th percentile. Network conditions
+vary between runs. These are command and timing measurements inside the
+renderer. Physical light output and speaker synchronization require a
+separate measurement.
 
-A 52-second live check after deployment showed a median 59.8 fps and
-59.7 distinct FFT frames/s. The selected frame's time from Pi receipt to
-render start was 23.9 ms at the median and 39.4 ms at the 95th percentile.
-Network conditions varied between runs. These observations describe commands
-and timing inside the renderer. Physical light output and synchronization
-with a speaker require a separate measurement.
+On a subsequent 48-second check over Wi-Fi, the publisher sent 2,896
+packets with no new drops, expirations or reconnects. The median render
+rate remained 59.8 fps. As the reported SSH round-trip p95 rose, the
+adaptive buffer grew. The buffer averaged 17–18 ms in the first four
+eight-second intervals and 70 ms in the last. This identifies a source
+of variable delay. A comparison over Ethernet can isolate how much the
+wireless link contributes.
 
 ## Reading Signal
 
@@ -134,7 +164,7 @@ of the laptop and Pi code. Keep the Pi service’s existing output, group count
 and configuration paths. The Pi changes are in `tools/spectrum_receiver.py`
 and `RpiLightStripCodes/{addy_bluetooth,flow,punch,settings,spectrum}.py`.
 Install `flow.py` alongside `settings.py` on both hosts and update
-`tools/lights.py` for the optional `flow-speed` command. The laptop needs
+`tools/lights.py` for `flow-motion` and `flow-pulse`. The laptop needs
 the publisher, health and web tools along with the whole `web/` directory,
 including its local Three.js modules.
 

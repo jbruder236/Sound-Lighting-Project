@@ -15,10 +15,12 @@ Garage output ───────┼── Laptop FFT over SSH ─────
 ```
 
 [Frequency-driven color](docs/spectrum.md) gives bass, mids, and highs their own
-colors. Choose **Sound → Flow** to let them expand and recede with the
-music. **Flow speed** sets the maximum travel per second. It starts at
-**16% of the strip** (about 16 groups on a 100-group strip) and can
-be adjusted from 5% to 28%. The Pi keeps rendering at 60 fps.
+colors. In **Sound → Flow**, bass spreads warm tones and higher notes
+bring in blues and violets. **Color motion** controls the speed and reach
+of the shifts. **Brightness pulse** controls how much the light swells
+beneath your master brightness. Both range from 0 to 100%. Press
+**Balanced** to return both to 50% without changing the master.
+The Pi keeps rendering at 60 fps.
 
 **Warble** adds ripples, and **Punch** emphasizes beats. **Sections**
 samples a smoothly changing musical color at **5–60 Hz** and blends its
@@ -100,6 +102,8 @@ sudo lights scene aurora
 sudo lights scene workshop
 sudo lights scene rainbow
 sudo lights brightness 80
+sudo lights flow-motion 50
+sudo lights flow-pulse 50
 ```
 
 **Rainbow** is saturated and flowing. **Aurora** is cyan, blue, and violet in broad
@@ -158,7 +162,7 @@ See [version notes](CHANGELOG.md) for the concise release history.
 | File | Purpose |
 | --- | --- |
 | [addy_bluetooth.py](RpiLightStripCodes/addy_bluetooth.py) | The live, sound-reactive lighting program. |
-| [flow.py](RpiLightStripCodes/flow.py) | Musical color regions, smooth reversals and the travel limit. |
+| [flow.py](RpiLightStripCodes/flow.py) | Musical color motion and brightness response. |
 | [settings.py](RpiLightStripCodes/settings.py) | Shared validation and atomic settings updates. |
 | [lights.py](tools/lights.py) | Scene controls and live health status. |
 | [dashboard.py](tools/dashboard.py) · [style](tools/dashboard.tcss) | Optional Textual dashboard and color dialog. |
