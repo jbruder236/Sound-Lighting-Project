@@ -117,7 +117,8 @@ def atomic_json(path, values):
             json.dump(values, output, indent=2, allow_nan=False)
             output.write('\n')
             output.flush()
-            os.fchmod(output.fileno(), 0o644)
+            if os.name == 'posix':
+                os.fchmod(output.fileno(), 0o644)
             os.fsync(output.fileno())
         os.replace(temporary, path)
     finally:

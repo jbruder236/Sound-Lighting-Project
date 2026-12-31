@@ -8,7 +8,10 @@ import time
 
 
 def status_path():
-    return Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'sound-lighting/publisher.json'
+    runtime = os.environ.get('XDG_RUNTIME_DIR')
+    if not runtime:
+        runtime = f'/run/user/{os.getuid()}' if os.name == 'posix' else Path.home() / '.cache'
+    return Path(runtime) / 'sound-lighting/publisher.json'
 
 
 class PublisherHealth:

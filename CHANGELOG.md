@@ -1,6 +1,14 @@
 # Version notes
 
-## Experimental · feature/aurora-web-studio
+## Unreleased · Garage Studio
+
+- Merge Garage Studio, the terminal dashboard and the spectrum publisher into
+  `master`. Keep the portfolio in its own repository. Remove the original
+  experiments from the working tree and preserve them in Git history.
+- Allow the hardware-free demo to start and save settings on Windows without
+  loading Linux audio account details or applying Unix file permissions.
+  Apply the pulse setting on the first Flow frame even if the system clock
+  has not advanced since the previous snapshot.
 
 - Adapt the Pi playback target to observed jitter, bound queued sender age to
   two FFT hops, and speed up color changes and brightness control. Blackout
@@ -335,4 +343,4 @@ stable release. See the [dashboard guide](docs/dashboard.md), including rollback
 - Clean service stop and recorder/driver cleanup.
 
 Earlier versions were experiments rather than releases. Their files and Git
-history remain available in the [legacy archive](legacy/).
+history remain available in the [legacy archive](https://github.com/jbruder236/Sound-Lighting-Project/tree/2aa502b19be243fbbc0acc3baf7cb72df6c51dda/legacy).

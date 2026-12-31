@@ -39,9 +39,12 @@ class DemoBackend(Backend):
         if s.behavior == 'sound' and s.frequency_style == 'flow':
             # Browser snapshots are slower than the Pi. Advance the same Flow
             # calculation in short steps so both controls behave alike.
+            elapsed = min(.25, now - self.last_frame)
             if self.flow is None:
                 self.flow = Flow(100)
-            elapsed = min(.25, now - self.last_frame)
+                # A mode change can share a clock tick with the last idle
+                # snapshot. Seed Flow before drawing its first frame.
+                elapsed = max(elapsed, 1 / 60)
             steps = max(1, math.ceil(elapsed * 60))
             for _ in range(steps):
                 self.flow.update(elapsed / steps, {'bands': bands, 'rms': .04 + bands[0] * .1},

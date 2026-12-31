@@ -4,14 +4,18 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 try:
     from aiohttp.test_utils import TestClient, TestServer
+except ModuleNotFoundError as exc:
+    if exc.name != 'aiohttp':
+        raise
+    TestClient = None
+else:
     from web_server import create_app, STUDIO
     from web_demo import DemoBackend
-except ImportError:
-    TestClient = None
 
 HEADERS = {'X-Lighting-Client': 'studio'}
 
@@ -77,6 +81,15 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fresh.settings().brightness, 0)
         self.assertEqual(len(fresh.status()['strip_preview']), 100)
         self.assertEqual(set(fresh.status()['strip_preview']), {'#000000'})
+
+    async def test_first_flow_frame_applies_pulse_even_on_same_clock_tick(self):
+        with patch('web_demo.time') as clock:
+            clock.monotonic.return_value = self.backend.started
+            self.backend.status()
+            self.backend.save(behavior='sound', frequency_style='flow', flow_pulse=100)
+            colors = self.backend.status()['strip_preview']
+        self.assertEqual(len(colors), 100)
+        self.assertTrue(all(0 < max(bytes.fromhex(c[1:])) < 178 for c in colors))
 
     async def test_flow_controls_are_independent_and_persist_for_the_next_session(self):
         response = await self.patch({'behavior': 'sound', 'frequency_style': 'flow',

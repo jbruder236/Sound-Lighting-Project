@@ -4,7 +4,6 @@ import asyncio
 import json
 import os
 from pathlib import Path
-import pwd
 import subprocess
 import sys
 import time
@@ -52,6 +51,7 @@ class Backend:
 
     async def audio(self, target='lighting_audio'):
         try:
+            import pwd
             account = pwd.getpwnam(self.audio_user)
             options = {'env': os.environ | {'XDG_RUNTIME_DIR': f'/run/user/{account.pw_uid}'}}
             if os.geteuid() == 0:
@@ -68,7 +68,7 @@ class Backend:
             if process.returncode:
                 raise OSError(f'pw-dump exited with status {process.returncode}')
             return audio_graph(json.loads(output), target)
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        except (ImportError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             return {'error': f'Audio inspection unavailable: {error}'}
 
 

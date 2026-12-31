@@ -196,6 +196,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             await task
         self.assertTrue(cleaned.is_set())
 
+    @unittest.skipUnless(sys.platform == 'linux', 'child discovery uses Linux /proc')
     async def test_publisher_recovers_capture_and_reaps_children(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'features.json'

@@ -143,8 +143,8 @@ Leave each version running until the next change.
 
 Keep features, bug fixes, and documentation in focused commits. Update
 `CHANGELOG.md` when behavior changes. Use `git revert` and restart the service to
-return to a committed version without rewriting history. `legacy/` is reference
-material, not a supported rollback target.
+return to a committed version without rewriting history. Use tagged releases for
+rollback. Earlier experiments remain in Git history.
 
 ## Troubleshooting
 

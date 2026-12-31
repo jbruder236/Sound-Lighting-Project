@@ -1,6 +1,6 @@
 # Color that listens
 
-`feature/spectral-color` builds on `TUI`. Select **Flow**, **Warble**, or **Punch** in the dashboard’s **Effect** row,
+Select **Flow**, **Warble**, **Punch**, or **Sections** in the dashboard’s **Effect** row,
 with **Sound** enabled, to let musical frequency balance shape the strip’s color.
 Choose **Flow** for smooth musical color, **Warble** for gentle ripples, or **Punch** for adjustable contrast.
 In Sound mode, master brightness limits the output. Flow can pulse below that
@@ -218,13 +218,13 @@ end-to-end latency. A future synchronized test could inform an optional color de
 
 ## Install and try it
 
-First update the Pi checkout to `feature/spectral-color`. Deploy the new engine
+First update the Pi checkout to `master`. Deploy the engine
 and receiver together, then restart the single driver once:
 
 ```sh
 cd /home/pi/Sound-Lighting-Project
 git fetch origin
-git switch feature/spectral-color
+git switch master
 git pull --ff-only
 sudo systemctl restart addy-bluetooth.service
 ```
@@ -255,38 +255,20 @@ Play music. The music pane shows the band balance, a strip preview, local FFT du
 SSH RTT, and feature freshness. If the feed is unavailable it explicitly shows fallback.
 For logs: `journalctl --user -u sound-lighting-spectrum.service -n 30`.
 
-## Return to TUI
+## Stop the laptop publisher
+
+The dashboard and web app can both run without the publisher. To stop sending
+frequency data from the laptop and prevent automatic startup, run this on the
+laptop.
 
 ```sh
-# Laptop
 systemctl --user disable --now sound-lighting-spectrum.service
-# Pi: migrate settings before returning to the older TUI code.
-cd /home/pi/Sound-Lighting-Project
-sudo cp /etc/sound-lighting.json /etc/sound-lighting.frequency-backup.json
-sudo env PYTHONPATH=RpiLightStripCodes python3 - <<'PY'
-import json
-from pathlib import Path
-from settings import atomic_json
-p = Path('/etc/sound-lighting.json')
-settings = json.loads(p.read_text())
-settings.pop('color_source', None)
-settings.pop('frequency_style', None)
-settings.pop('punch', None)
-if settings.get('behavior') == 'sound':
-    settings['behavior'] = 'idle'
-if settings.get('scene') == 'spectrum':
-    settings['scene'] = 'rainbow'
-atomic_json(p, settings)
-PY
-git switch TUI
-sudo systemctl restart addy-bluetooth.service
-# Laptop checkout, then reopen the app:
-git switch TUI
 ```
 
-This branch adds `color_source`, `frequency_style`, `punch`, and the `sound` behavior. Legacy `scene: spectrum`
-settings migrate to a Rainbow standby palette with Frequency enabled.
-The expired feature file is harmless on TUI. The optional environment may remain.
+The Pi can still use its Bluetooth loudness fallback. Select **Standby** for
+ambient lighting. To resume frequency analysis, run
+`systemctl --user enable --now sound-lighting-spectrum.service`.
+Keep both checkouts on `master` and leave the saved settings in place.
 
 ## Live check on this setup
 

@@ -9,6 +9,7 @@ from addy_bluetooth import AudioReader
 
 
 class AudioRecoveryTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'posix', 'Pi recorder requires POSIX user IDs and pipe selectors')
     def test_recorder_death_retries_and_releases_children(self):
         reader = AudioReader('test', 'pi')
         reader.command = [sys.executable, '-c',

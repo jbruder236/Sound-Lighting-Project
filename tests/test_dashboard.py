@@ -369,7 +369,9 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             async with asyncio.timeout(5):
                 while not backend.available:
                     await asyncio.sleep(.05)
-            child = backend.process.pid
+            child = backend.process
         self.assertIsNone(backend.process)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(child, 0)
+        self.assertIsNotNone(child.returncode)
+        if os.name == 'posix':
+            with self.assertRaises(ProcessLookupError):
+                os.kill(child.pid, 0)

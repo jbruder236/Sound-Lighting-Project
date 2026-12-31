@@ -31,7 +31,7 @@ The installer creates a separate Python environment in
 `~/.local/bin/sound-lighting-web` launcher, and a separate desktop entry/icon.
 It backs up replaced installer files under
 `~/.local/state/sound-lighting/web-install-backup/`. It references this checkout;
-keep it on the web-studio branch or rerun the installer after moving it.
+keep the checkout on `master` and rerun the installer if you move it.
 
 ```sh
 systemctl --user status sound-lighting-web.service
@@ -46,6 +46,23 @@ across logout depends on the machine's existing user-manager/linger policy;
 the installer does not change that policy. A host reboot starts the studio at
 the next user session. The independently installed Pi light engine still has
 its own boot startup.
+
+## Update an existing installation
+
+In the laptop checkout used by the service, save any local changes first.
+For a clean checkout, run the following commands.
+
+```sh
+git fetch origin --prune
+git switch master
+git pull --ff-only
+systemctl --user restart sound-lighting-web.service
+```
+
+If Git reports diverging history, inspect local commits before continuing.
+Refresh open browser tabs after the restart. Switching from the latest Studio
+branch keeps the same settings and hardware configuration. For an older Pi
+checkout, see the [engine update guide](operations.md#upgrade-without-losing-your-choices).
 
 ## The interface
 
@@ -296,6 +313,9 @@ node tests/studio_graphics.mjs
 .venv-web/bin/python -m playwright install chromium
 .venv-web/bin/python tests/browser_web.py
 ```
+
+Run the complete hardware-free suite on Linux. The recorder, remote agent,
+and publisher recovery tests rely on POSIX pipes or Linux process information.
 
 The HTTP/WebSocket tests cover persistence, multi-window synchronization,
 conflicting and independent edits, combo-library conflicts, offline/read-only

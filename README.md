@@ -1,178 +1,76 @@
 # Sound Lighting
 
-**A garage light with a little life in it.**
+Garage Studio controls 100 addressable groups on a WS2811 strip driven by a
+Raspberry Pi 4. The browser shows the garage in 3D, previews each group, and
+keeps controls in sync across windows. The Pi keeps rendering when you close
+the app.
 
-Rich color rolls along 32-foot WS2811 strips. Music gently lifts the glow.
-The colors take their time. The room stays lit.
+![Garage Studio with simulated output](docs/images/web-studio.png)
 
-Built for a Raspberry Pi 4, with a Python program small enough to understand
-and change in one sitting.
+## Try it without hardware
 
-```text
-                     ┌── AUX, Bose or HomePod ──────► Speaker
-Garage output ───────┼── Laptop FFT over SSH ──────► Pi ───► Addressable lights
-                     └── Bluetooth ────────────────► Pi loudness fallback
+The demo uses simulated readings and a separate settings file. From the repo
+root with Python 3.11 or newer, run these commands on Linux or macOS.
+
+```sh
+python3 -m venv .venv-web
+.venv-web/bin/pip install -r requirements-web.txt
+.venv-web/bin/python tools/web_server.py --demo --port 8766
 ```
 
-[Frequency-driven color](docs/spectrum.md) gives bass, mids, and highs their own
-colors. In **Sound → Flow**, bass spreads warm tones and higher notes
-bring in blues and violets. **Color motion** controls the speed and reach
-of the shifts. **Brightness pulse** controls how much the light swells
-beneath your master brightness. Both range from 0 to 100%. Press
-**Balanced** to return both to 50% without changing the master.
-The Pi keeps rendering at 60 fps.
+On Windows, use PowerShell.
 
-**Warble** adds ripples, and **Punch** emphasizes beats. **Sections**
-samples a smoothly changing musical color at **5–60 Hz** and blends its
-movement along each strip's 100 controllable blocks. Its Sample rate slider
-defaults to 10 Hz. A roughly 30-second color reference gently expands narrow
-song palettes while preserving their dominant color. The laptop computes 60 fresh FFTs/s; an adaptive Pi playback
-buffer follows Wi-Fi jitter, and the dashboard measures rates through to the lights. Sound stays dim during
-silence; **Standby** uses your selected palette. Palette/color controls appear
-only in Standby. A compact timing panel shows current and 10-second average FFT
-compute time, FFT SSH round-trip time, and Pi FFT data age.
-Adding another span? See the [dual-strip setup](docs/second-strip.md).
+```powershell
+python -m venv .venv-web
+.\.venv-web\Scripts\python.exe -m pip install -r requirements-web.txt
+.\.venv-web\Scripts\python.exe tools/web_server.py --demo --port 8766
+```
 
-## Light it up
+Open [the demo](http://127.0.0.1:8766). Drag to orbit the garage or choose
+**Aisle**, **Bench**, **Bikes**, or **Doorway**. The 3D view requires WebGL 2.
+The controls and strip preview work without it.
 
-### Garage Studio
+- **Standby** displays a palette or repeating pattern. Try **Library → Patterns → Neon ants** for a scrolling pattern.
+- **Sound** follows the music with Flow, Warble, Punch, or Sections. In Flow, **Balanced** resets Color motion and Brightness pulse to 50% and keeps your master brightness.
+- **Signal** shows the audio source, FFT delivery, timing, and Pi output.
 
-Look down the aisle, pull up to the workbench, or look back in from the
-driveway. Pick **Aisle**, **Bench**, **Bikes**, or **Doorway** in the 3D view.
-Drag to orbit, Shift-drag to roll, and press Home to reset that camera.
-The strip and its reflections follow the Pi. The garage uses WebGL 2.
-The strip preview and controls also work without 3D acceleration.
+## Connect the garage
 
-In **Sound**, choose **Surface** for four seconds of flowing frequency
-contours or **Stereo** for six segmented meters with amber peaks. Both show
-the measured band percentages underneath. **Signal** shows the
-[latency measurements](docs/latency.md) for the light and speaker paths.
+Use `master` on the laptop and Pi. A fresh installation starts in Standby.
+The Pi saves the selected mode and brightness across restarts.
 
-One persistent backend keeps every Chrome window in sync and stays running
-when they close. The existing light engine and audio services keep their jobs.
+1. **Pi** — Check [hardware and audio setup](docs/setup.md) and the [boot service](docs/installation.md). Match the output to the physical data wire. The base service defaults to GPIO21. The [single-strip PWM override](docs/second-strip.md) uses GPIO18 and 100 groups. Keep an existing GPIO13 installation on `pwm13` if wired that way.
+2. **Linux laptop** — Configure [SSH access](docs/dashboard.md) and [the spectrum publisher](docs/spectrum.md). The laptop sends frequency data to the Pi over SSH. Bluetooth capture on the Pi provides a loudness fallback.
+3. **Studio** — From the laptop checkout, run the installer below with your Pi's SSH alias. It installs a persistent user service and launcher. Keep the checkout in place.
 
 ```sh
 python3 tools/install_web.py --host rpi4
-# Open Sound Lighting Studio, or visit http://127.0.0.1:8765
 ```
 
-[Explore the web studio, demo mode, and architecture →](docs/web-studio.md)
+Open **Sound Lighting Studio** or [the local app](http://127.0.0.1:8765).
+If you already installed the app from the Studio branch, follow the
+[checkout update instructions](docs/web-studio.md#update-an-existing-installation).
 
-![Sound Lighting Studio with simulated output](docs/images/web-studio.png)
+## Guides
 
-### The terminal dashboard
-
-An Omarchy app for the whole room.
-Press **SUPER+SPACE**, search **Sound Lighting**, and open it. Palettes, saved color combos, brightness and warm/cool sliders,
-a separate color-picker window, and live sound/connection health follow your Pi.
-If it is powered off, the app stays open and retries automatically.
-
-```sh
-# Install the app on Omarchy, using your existing SSH alias:
-python3 tools/install_omarchy.py --host rpi4
-```
-
-Closing the dashboard leaves the lights running. [Dashboard guide →](docs/dashboard.md)
-
-For the Bluetooth speaker, select **Garage-Bose-and-Pi** in the laptop's audio
-outputs. This sends the same audio to the Bose Flex SE SoundLink and the Pi;
-the lighting analyzer follows this selection automatically. Its persistent
-PipeWire configuration is `install/61-garage-bose.conf`, installed in
-`~/.config/pipewire/pipewire.conf.d/`. AUX/Pi and HomePod/Pi remain separate
-output choices. Both Bluetooth devices must be connected for both branches
-to receive audio; returning devices attach automatically.
-
-![Frequency controls on Omarchy](docs/images/spectrum.png)
-
-Want it to run whenever the Pi is powered? [Install boot startup](docs/installation.md).
-
-```sh
-sudo bash install/install.sh
-```
-
-Fresh installations start in Standby. Select Sound for musical effects; select
-Standby for ambient palettes. Your mode is saved across restarts. No desktop login
-or USB sound card is needed.
-
-After installation, make changes while the lights keep running:
-
-```sh
-lights status
-sudo lights scene aurora
-sudo lights scene workshop
-sudo lights scene rainbow
-sudo lights brightness 80
-sudo lights flow-motion 50
-sudo lights flow-pulse 50
-```
-
-**Rainbow** is saturated and flowing. **Aurora** is cyan, blue, and violet in broad
-moving curtains. **Workshop** is steady warm-white utility light. Changes fade in
-without restarting, and your choices survive reboot.
-**Sunset**, **Ocean**, **Ember**, and **Candy** add slow, saturated colorways on
-this branch. The White slider tunes Workshop from warm to cool; its midpoint
-preserves the original tint. Try `sudo lights white 25`.
-**Custom**, on this branch, carries your chosen hue through slow motion and soft
-sound response. Choose it in the picker, or run `sudo lights color '#ff2870'`.
-
-For precise repeating patterns, choose **Standby → Palette → Combos**. Select a
-saved combo or use **New combo… / Edit combo…** to name it, choose 1–32 colors,
-and set the number of consecutive LED blocks for each color. Reorder colors with
-the arrows. The editor previews every addressable block before you apply; the
-dashboard shows all 100 blocks of the currently installed strip 1. Large cells
-and boosted preview colors keep patterns readable at low LED brightness.
-Type a block size, use its −/+ buttons, or set every color's size at once.
-Patterns repeat from block 1. [Combo editor guide →](docs/dashboard.md#custom-color-combos)
-
-Read the [daily controls and recovery guide](docs/operations.md), or the
-[hardware/audio setup](docs/setup.md) for a fresh machine. Always stop the service
-before starting a separate manual LED test. Normal shutdown clears the strip;
-forced kills and power loss cannot guarantee clearing.
-
-## What it feels like
-
-- **Color that stays colorful.** Fully saturated bands, slowly drifting along the strip.
-- **Music without the flicker.** Fast changes in sound soften into a gentle glow.
-- **Light between songs.** Sound dims during silence; Standby is one click away.
-- **At home on Omarchy.** Launcher icon, your active theme, and automatic Pi reconnection.
-- **A cord less.** AUX feeds the speaker while Bluetooth carries the same audio to the Pi.
-- **No-fuss controls.** Change scenes, brightness, and sound behavior without a restart.
-
-## Ready for the garage · 1.0.0
-
-The tagged 1.0 release remains in Git history; current development includes the dashboard and musical effects.
-
-| | Notes |
+| Task | Guide |
 | --- | --- |
-| Features | Boot startup, three scenes, live controls, saved settings, readable health status, automatic laptop reconnection. |
-| Fixed during tuning | Capture recovery; stale Bluetooth endpoints; invalid live settings; orderly recorder and LED cleanup. |
-| Known limitations | Tested Pi 4 layout only. Bluetooth/AUX timing is uncalibrated. Power/current limiting is external; no multi-day endurance claim. |
+| Adjust lighting, inspect LEDs, or edit patterns | [Garage Studio](docs/web-studio.md) |
+| Use the terminal dashboard or CLI | [Dashboard](docs/dashboard.md) · [Daily controls and recovery](docs/operations.md) |
+| Route audio or investigate lag | [Audio setup](docs/setup.md) · [HomePod](docs/homepod.md) · [Latency](docs/latency.md) |
+| Change wiring or add a second strip | [Output options](docs/second-strip.md) |
+| Run the Python, graphics, and browser tests | [Validation](docs/web-studio.md#validation) |
 
-The standard single strip uses **GPIO18 / physical pin 12**, **GBR** and
-**100 addressable groups** (`--outputs pwm --count 100`). An existing
-`pwm13` installation can run GPIO13 alone. Check **Signal → Garage hardware**
-and the actual cable before changing any output setting.
-Group count is not necessarily the number of physical LEDs. Brightness is capped
-at 255; the animation varies individual channel levels below that ceiling.
+## Code
 
-See [version notes](CHANGELOG.md) for the concise release history.
+The [Pi engine](RpiLightStripCodes/addy_bluetooth.py) owns the LEDs.
+The [publisher](tools/stream_spectrum.py) analyzes laptop audio at 60 Hz.
+The [web server](tools/web_server.py) serves the [frontend](web/) and
+shares one [SSH connection](tools/remote_backend.py) across windows.
+The [terminal dashboard](tools/dashboard.py) uses the same settings.
 
-## Small by design
-
-| File | Purpose |
-| --- | --- |
-| [addy_bluetooth.py](RpiLightStripCodes/addy_bluetooth.py) | The live, sound-reactive lighting program. |
-| [flow.py](RpiLightStripCodes/flow.py) | Musical color motion and brightness response. |
-| [settings.py](RpiLightStripCodes/settings.py) | Shared validation and atomic settings updates. |
-| [lights.py](tools/lights.py) | Scene controls and live health status. |
-| [dashboard.py](tools/dashboard.py) · [style](tools/dashboard.tcss) | Optional Textual dashboard and color dialog. |
-| [dashboard_data.py](tools/dashboard_data.py) | Settings and audio inspection, with no LED driver. |
-| [addy_demo.py](RpiLightStripCodes/addy_demo.py) | Utility light, color checks, and sound-free patterns. |
-| [connect_garage_audio.py](tools/connect_garage_audio.py) | Restore or continuously maintain AUX/Bluetooth output. |
-| [remote_backend.py](tools/remote_backend.py) · [remote_agent.py](tools/remote_agent.py) | Reconnecting SSH control; no extra server port. |
-| [legacy/](legacy/) | Earlier experiments, images, and iterations. Deprecated, preserved, visible. |
-
-Python **3.13.5**, NumPy **2.2.4**, and `rpi_ws281x` **5.0.0** are the verified combination.
-The existing `RpiLightStripCodes/` path stays stable for the running service.
+See the [changelog](CHANGELOG.md) for release history. The original experiments
+are available in [Git history](https://github.com/jbruder236/Sound-Lighting-Project/tree/2aa502b19be243fbbc0acc3baf7cb72df6c51dda/legacy).
+The [portfolio](https://github.com/jbruder236/Portfolio-Website) lives in its own repository.
 
 Made by James Bruder.

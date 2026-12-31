@@ -115,7 +115,7 @@ class RemoteBackend:
                         raise ConnectionError(line.decode(errors='replace').strip()) from None
                     if message.get('type') == 'snapshot':
                         if message.get('protocol') != 1:
-                            raise ValueError('Update the Pi checkout to the TUI branch')
+                            raise ValueError('Update the Pi and laptop checkouts to matching versions of master')
                         self.data, self.graph = message['status'], message['audio']
                         if message.get('settings_error'):
                             self.data['settings_error'] = message['settings_error']

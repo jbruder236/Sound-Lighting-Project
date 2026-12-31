@@ -1,8 +1,8 @@
 # A light you can live with
 
-v1.0 supports the documented Pi 4 installation, its GBR WS2811 strip, and the
+Sound Lighting supports the documented Pi 4 installation, its GBR WS2811 strip, and the
 PipeWire laptop-to-Pi audio link. The defaults keep the approved saturated Rainbow
-scene. Standby uses the saved palette; Sound uses Flow, Warble, or Punch and stays
+scene. Standby uses the saved palette; Sound uses Flow, Warble, Punch, or Sections and stays
 dim during silence. Select modes explicitly; there is no timed transition.
 
 ## Change the mood
@@ -123,6 +123,8 @@ On the Pi:
 ```sh
 cd /home/pi/Sound-Lighting-Project
 git status --short
+git fetch origin --prune
+git switch master
 git pull --ff-only
 sudo bash install/install.sh
 lights status
@@ -141,8 +143,8 @@ For a code-only change, validate it, replace files, and use
 ## Roll back
 
 For a bug in a new commit, use `git revert` to preserve history, then reinstall if
-service files changed. To temporarily return this installation to the previous
-release, first ensure the working tree is clean:
+service files changed. To temporarily run the historical v0.2.0 release, first back up
+settings, check wiring compatibility, and ensure the working tree is clean.
 
 ```sh
 sudo systemctl stop addy-bluetooth.service

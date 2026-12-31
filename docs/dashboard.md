@@ -1,6 +1,6 @@
 # The room, at a glance
 
-The `TUI` branch adds a terminal remote to the existing light service. One process
+The terminal dashboard controls the running light service. One process
 still owns GPIO. Opening a dashboard starts no recorder, changing a control needs
 no restart, and closing it leaves the lights on.
 
@@ -160,7 +160,7 @@ Link sits at the bottom, below Sound. The RMS graph is relative to its rolling
 
 ## Install the optional interface
 
-First update the Pi’s `TUI` checkout so `tools/remote_agent.py` is present. The
+First update the Pi’s `master` checkout so `tools/remote_agent.py` is present. The
 supported Pi user already has noninteractive sudo for the existing lighting setup.
 Verify the existing key-based connection with `ssh -o BatchMode=yes rpi4 true`.
 Then, on Omarchy, from the laptop checkout:
@@ -186,7 +186,7 @@ From a clean checkout on the supported Pi layout:
 ```sh
 cd /home/pi/Sound-Lighting-Project
 git fetch origin
-git switch TUI
+git switch master
 git pull --ff-only
 sudo bash install/install.sh
 bash install/install-tui.sh
@@ -219,39 +219,14 @@ read-only behavior, stale status, connection-versus-route detection, custom hue
 rendering, and recorder cleanup/retry. Transport tests cover initial failure,
 reconnection, acknowledged writes, no offline replay, and child-process cleanup.
 
-## Return to 1.0
+## Close the dashboard
 
-The `color`, `white`, `color_source`, `frequency_style`, and `punch` settings and extra scenes are specific to this branch.
-Back up your settings and remove these fields before returning to `master`:
+Quit the dashboard to leave the Pi running independently. The CLI and Garage
+Studio use the same settings on `master`. Switching interfaces requires no
+checkout change or settings conversion. For a version rollback, see the
+[recovery guide](operations.md#roll-back).
 
-```sh
-cd /home/pi/Sound-Lighting-Project
-sudo cp /etc/sound-lighting.json /etc/sound-lighting.tui-backup.json
-sudo env PYTHONPATH=RpiLightStripCodes python3 - <<'PY'
-import json
-from pathlib import Path
-from settings import atomic_json
-path = Path('/etc/sound-lighting.json')
-settings = json.loads(path.read_text())
-settings.pop('color', None)
-settings.pop('white', None)
-settings.pop('color_source', None)
-settings.pop('frequency_style', None)
-settings.pop('punch', None)
-settings.pop('combos', None)
-settings.pop('combo', None)
-if settings.get('behavior') == 'sound':
-    settings['behavior'] = 'idle'
-if settings.get('scene') not in ('rainbow', 'aurora', 'workshop'):
-    settings['scene'] = 'rainbow'
-atomic_json(path, settings)
-PY
-sudo systemctl stop addy-bluetooth.service
-git switch master
-sudo bash install/install.sh
-```
-
-The dashboard environment can remain installed for your next visit to `TUI`.
+## Diagnostics
 
 The compact **Timing** panel shows current values and 10-second rolling averages
 for FFT compute time, FFT SSH round trip, and Pi FFT data age. **Music · laptop

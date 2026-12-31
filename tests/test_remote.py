@@ -14,6 +14,7 @@ from remote_backend import RemoteBackend
 
 
 class RemoteTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(os.name == 'posix', 'Pi agent requires POSIX stdin pipes and signal checks')
     async def test_offline_reconnect_save_and_process_cleanup(self):
         with tempfile.TemporaryDirectory() as folder:
             config = Path(folder) / 'settings.json'

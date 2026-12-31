@@ -4,7 +4,6 @@ import argparse
 import colorsys
 import math
 import os
-import pwd
 import selectors
 import signal
 import subprocess
@@ -158,6 +157,7 @@ class AudioReader:
                         '--rate', str(RATE), '--channels', '1', '--format', 's16', '--raw', '-']
         self.options = {}
         if os.geteuid() == 0:
+            import pwd
             account = pwd.getpwnam(user)
             env = os.environ.copy()
             env['XDG_RUNTIME_DIR'] = f'/run/user/{account.pw_uid}'

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Optional laptop component. Pi must already have the feature branch deployed.
+# Optional laptop component. Update the Pi to the matching revision first.
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 venv="$HOME/.local/share/sound-lighting/spectrum-venv"
