@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 import sys
+import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "RpiLightStripCodes"))
 
 spec = importlib.util.spec_from_file_location('lighting', Path(__file__).resolve().parents[1] / 'RpiLightStripCodes/addy_bluetooth.py')
@@ -10,56 +11,55 @@ spec.loader.exec_module(lighting)
 
 
 class ModeTests(unittest.TestCase):
-    def test_starts_in_idle_without_audio(self):
+    def test_fresh_laptop_audio_drives_lights_when_bluetooth_is_silent(self):
         state = lighting.LightState(0)
-        state.update(60, 0)
+        for tick in range(1, 121):
+            rms = lighting.reaction_rms(0, {'rms': .1})
+            state.update(tick / 60, rms, fast=True)
+        self.assertEqual(state.mode, 'sound')
+        self.assertGreater(state.gain, .99)
+
+    def test_laptop_silence_is_authoritative_and_expiry_uses_bluetooth(self):
+        self.assertEqual(lighting.reaction_rms(.1, {'rms': 0}), 0)
+        self.assertEqual(lighting.reaction_rms(.1, None), .1)
+        self.assertEqual(lighting.reaction_rms(0, None), 0)
+
+    def test_standby_ignores_audio_until_sound_is_selected(self):
+        state = lighting.LightState(0)
+        state.update(60, .1, behavior='idle')
         self.assertEqual(state.mode, 'idle')
         self.assertEqual(state.mix, 0)
-
-    def test_quiet_timeout_and_immediate_return(self):
-        state = lighting.LightState(0, quiet_seconds=15)
-        state.update(1, 0.1)
-        self.assertEqual(state.mode, 'sound')
-        state.update(15.99, 0)
-        self.assertEqual(state.mode, 'quiet')
-        state.update(16, 0)
-        self.assertEqual(state.mode, 'idle')
-        state.update(16.1, 0.1)
+        state.update(60.1, .1, behavior='sound')
         self.assertEqual(state.mode, 'sound')
 
-    def test_three_modes_and_ten_second_auto_boundary(self):
+    def test_sound_never_enters_standby_during_silence(self):
         state = lighting.LightState(0)
         state.update(1, .1)
-        state.update(10.99, 0)
-        self.assertEqual(state.mode, 'quiet')
-        state.update(11, 0)
-        self.assertEqual(state.mode, 'idle')
-        state.update(12, .1, behavior='idle')
-        self.assertEqual(state.mode, 'idle')
-        state.update(30, 0, behavior='sound')
-        self.assertEqual(state.mode, 'quiet')  # Forced Sound never enters standby.
-        state.update(30.1, .1, behavior='sound')
+        for now in (2, 15, 60, 3600):
+            state.update(now, 0)
+            self.assertEqual(state.mode, 'quiet')
+        state.update(3600.1, .1)
         self.assertEqual(state.mode, 'sound')
-        never_heard_audio = lighting.LightState(0)
-        never_heard_audio.update(1, 0, behavior='sound')
-        self.assertEqual(never_heard_audio.mode, 'quiet')
+        never_heard = lighting.LightState(0)
+        never_heard.update(1, 0)
+        self.assertEqual(never_heard.mode, 'quiet')
 
-    def test_noise_does_not_reset_timeout(self):
+    def test_below_threshold_noise_stays_quiet(self):
         state = lighting.LightState(0)
-        state.update(1, 0.1)
-        for i in range(2, 17):
-            state.update(i, 0.002)
-        self.assertEqual(state.mode, 'idle')
+        for i in range(1, 100):
+            state.update(i, .002)
+        self.assertEqual(state.mode, 'quiet')
+        self.assertLess(state.gain, .09)
 
     def test_crossfade_is_gradual_and_reversible(self):
-        state = lighting.LightState(0, quiet_seconds=1)
-        state.update(0.03, 0.1)
+        state = lighting.LightState(0)
+        state.update(.03, .1)
         self.assertGreater(state.mix, 0)
-        self.assertLess(state.mix, 0.05)
+        self.assertLess(state.mix, .05)
         for i in range(2, 100):
-            state.update(i * 0.03, 0.1)
+            state.update(i * .03, .1)
         before = state.mix
-        state.update(4, 0)
+        state.update(4, .1, behavior='idle')
         self.assertEqual(state.mode, 'idle')
         self.assertGreater(state.mix, 0)
         self.assertLess(state.mix, before)
@@ -86,7 +86,7 @@ class ModeTests(unittest.TestCase):
         for x, y in zip(a, b):
             self.assertEqual(x.index(min(x)), y.index(min(y)))
 
-    def test_silence_dims_quickly_then_standby_recovers(self):
+    def test_silence_dims_until_standby_is_explicitly_selected(self):
         state = lighting.LightState(0)
         for i in range(1, 31):
             state.update(i / 30, 0.1)
@@ -96,13 +96,51 @@ class ModeTests(unittest.TestCase):
         self.assertLess(state.gain, 0.13)
         for i in range(61, 451):
             state.update(i / 30, 0)
-        self.assertEqual(state.mode, 'idle')
+        self.assertEqual(state.mode, 'quiet')
+        for i in range(451, 651):
+            state.update(i / 30, 0, behavior='idle')
         self.assertGreater(state.gain, 0.95)
-        state.update(15.1, 0.1)
+        state.update(22, 0.1)
         self.assertEqual(state.mode, 'sound')
 
 
 class SceneTests(unittest.TestCase):
+    def test_sound_brightness_is_absolute_at_full_and_thirty_percent_audio(self):
+        colors = np.array([[255., 0., 128.], [20., 180., 255.]])
+        full = lighting.absolute_sound_pixels(colors, 1)
+        quiet_music = lighting.absolute_sound_pixels(colors * .3 ** 3, 1)
+        np.testing.assert_allclose(full, quiet_music)
+        np.testing.assert_allclose(full.max(axis=1), [255, 255])
+        self.assertEqual(lighting.output_preview(full, 255), ['#ff0080', '#14b4ff'])
+        self.assertEqual(lighting.output_preview(full, 128), ['#800040', '#0a5a80'])
+        self.assertEqual(lighting.output_preview(full, 0), ['#000000', '#000000'])
+
+    def test_absolute_sound_brightness_preserves_black_and_silence_dimming(self):
+        pixels = lighting.absolute_sound_pixels([[0, 0, 0], [100, 50, 0]], .08)
+        np.testing.assert_allclose(pixels, [[0, 0, 0], [20.4, 10.2, 0]])
+        self.assertTrue(np.isfinite(pixels).all())
+
+    def test_non_flow_effects_reach_the_same_brightness_after_color_smoothing(self):
+        features = {'rms': .02, 'bands': [.3, .1, .2, .1, .2, .1]}
+        punch, sections = lighting.Punch(0), lighting.Sections(0)
+        state = lighting.LightState(0)
+        for tick in range(1, 301):
+            now = tick / 60
+            punch.update(now, features)
+            sections.update(now, features)
+            state.update(now, features['rms'], fast=True)
+        effects = [punch.frame(100, features, state.gain),
+                   sections.frame(100, 100, state.gain),
+                   lighting.frame(100, now, state)]
+        warble = lighting.Warble()
+        warble.update(1, punch.level, punch.bands)
+        effects.append(warble.frame(effects[0], 100))
+        for index, effect in enumerate(effects):
+            with self.subTest(effect=index):
+                pixels = lighting.absolute_sound_pixels(effect, state.gain)
+                peaks = pixels.max(axis=1)
+                np.testing.assert_allclose(peaks[peaks > 0], 255)
+
     def test_white_tint_is_bounded_steady_and_preserves_original(self):
         state = lighting.LightState(0)
         self.assertEqual(lighting.white_rgb(50), (255, 205, 145))
@@ -157,7 +195,7 @@ class SceneTests(unittest.TestCase):
 
     def test_idle_override_does_not_react_to_loud_audio(self):
         state = lighting.LightState(0)
-        state.update(1, 1.0, reactive=False)
+        state.update(1, 1.0, behavior='idle')
         self.assertEqual(state.mode, 'idle')
         self.assertEqual(state.mix, 0)
 

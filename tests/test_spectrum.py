@@ -11,7 +11,7 @@ import unittest
 import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'RpiLightStripCodes')]
-from spectral_analysis import Analyzer, RATE, WINDOW, waiting
+from spectral_analysis import Analyzer, PCMWindows, RATE, WINDOW, HOP, waiting
 from spectrum import SpectrumReader, validate
 from settings import atomic_json
 from addy_bluetooth import LightState, frame
@@ -32,6 +32,18 @@ class AnalysisTests(unittest.TestCase):
         packet = analyzer.analyze(.1 * np.sin(2 * np.pi * 90 * t) + .1 * np.sin(2 * np.pi * 4000 * t))
         self.assertGreater(packet['bands'][0], .4)
         self.assertGreater(packet['bands'][4], .4)
+
+    def test_exact_sixty_fresh_overlapping_windows_per_second(self):
+        pcm = (np.arange(WINDOW + HOP * 60) % 30000).astype('<i2')
+        windows = PCMWindows()
+        frames = []
+        raw = pcm.tobytes()
+        for offset in range(0, len(raw), 512):
+            frames.extend(windows.feed(raw[offset:offset + 512]))
+        self.assertEqual(len(frames), 61)  # Initial window plus one second of hops.
+        for frame, samples in frames:
+            np.testing.assert_allclose(samples, pcm[frame * HOP:frame * HOP + WINDOW] / 32768)
+        self.assertLess(len(windows.buffer), WINDOW * 2)
 
     def test_silence_noise_and_invalid_windows(self):
         analyzer = Analyzer()
@@ -76,6 +88,39 @@ class AnalysisTests(unittest.TestCase):
 
 
 class TransportTests(unittest.IsolatedAsyncioTestCase):
+    async def test_heartbeat_creates_runtime_directory_and_reports_without_ssh(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'runtime' / 'publisher.json'
+            publisher = Publisher('rpi4', '/unused', 'unused')
+            publisher.health.data['transport'] = 'retrying'
+            task = asyncio.create_task(publisher.report(path))
+            try:
+                async with asyncio.timeout(2):
+                    while not path.exists():
+                        await asyncio.sleep(.02)
+                data = json.loads(path.read_text())
+                self.assertEqual(data['transport'], 'retrying')
+                self.assertEqual(data['host'], 'rpi4')
+                self.assertLess(time.monotonic() - data['updated_at'], 1)
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    async def test_receiver_failure_preserves_stderr_in_local_heartbeat(self):
+        publisher = Publisher('rpi4', '/unused', 'unused')
+        publisher.command = [sys.executable, '-c', 'import sys; sys.stderr.write("sudo: a password is required\\n"); sys.exit(1)']
+        task = asyncio.create_task(publisher.publish())
+        try:
+            async with asyncio.timeout(2):
+                while not publisher.health.data['reconnects']:
+                    await asyncio.sleep(.02)
+            self.assertEqual(publisher.health.data['transport'], 'retrying')
+            self.assertIn('sudo: a password is required', publisher.health.data['transport_error'])
+            self.assertIn('receiver startup', publisher.health.data['transport_error'])
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
     async def test_publisher_keeps_connection_after_delayed_rejection(self):
         with tempfile.TemporaryDirectory() as folder:
             marker = Path(folder) / 'recovered'
@@ -83,12 +128,13 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             # A delayed rejection supplies a new challenge on the same link.
             publisher.command = [sys.executable, '-u', '-c',
                 'import json,sys,time,pathlib\n'
-                'print(json.dumps({"seq": 0, "accepted": None}), flush=True)\n'
+                'print(json.dumps({"protocol": 2, "lease": 0, "seq": 0, "accepted": None}), flush=True)\n'
                 'json.loads(sys.stdin.readline())\n'
                 'time.sleep(.6)\n'
-                'print(json.dumps({"seq": 1, "accepted": False}), flush=True)\n'
-                'packet = json.loads(sys.stdin.readline())\n'
-                'assert packet["seq"] == 1\n'
+                'print(json.dumps({"protocol": 2, "lease": 1, "seq": 1, "accepted": False}), flush=True)\n'
+                'while True:\n'
+                ' packet = json.loads(sys.stdin.readline())\n'
+                ' if packet["lease"] == 1: break\n'
                 'pathlib.Path(sys.argv[1]).touch()\n'
                 'time.sleep(10)\n', str(marker)]
             task = asyncio.create_task(publisher.publish())
@@ -108,12 +154,12 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             try:
                 ready = json.loads(await process.stdout.readline())
                 await asyncio.sleep(.55)
-                process.stdin.write((json.dumps({'seq': ready['seq'], 'features': waiting()}) + '\n').encode())
+                process.stdin.write((json.dumps({'seq': 1, 'lease': ready['lease'], 'stream': '', 'frame': 0, 'features': waiting()}) + '\n').encode())
                 await process.stdin.drain()
                 reply = json.loads(await process.stdout.readline())
                 self.assertFalse(reply['accepted'])
                 self.assertFalse(path.exists())
-                process.stdin.write((json.dumps({'seq': reply['seq'], 'features': waiting()}) + '\n').encode())
+                process.stdin.write((json.dumps({'seq': 2, 'lease': reply['lease'], 'stream': '', 'frame': 0, 'features': waiting()}) + '\n').encode())
                 await process.stdin.drain()
                 reply = json.loads(await process.stdout.readline())
                 self.assertTrue(reply['accepted'])
@@ -125,6 +171,30 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 if process.returncode is None:
                     process.kill()
                     await process.wait()
+
+    async def test_shutdown_allows_both_publisher_cleanups_to_finish(self):
+        publisher = Publisher('rpi4', '/unused', 'unused')
+        started, cleaned = asyncio.Event(), asyncio.Event()
+
+        async def capture():
+            try:
+                await asyncio.Future()
+            finally:
+                # Reaping a subprocess can outlast its sibling's cleanup.
+                await asyncio.sleep(.02)
+                cleaned.set()
+
+        async def publish():
+            started.set()
+            await asyncio.Future()
+
+        publisher.capture, publisher.publish = capture, publish
+        task = asyncio.create_task(publisher.run())
+        await asyncio.wait_for(started.wait(), 1)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertTrue(cleaned.is_set())
 
     async def test_publisher_recovers_capture_and_reaps_children(self):
         with tempfile.TemporaryDirectory() as folder:

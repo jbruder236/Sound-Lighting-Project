@@ -2,8 +2,8 @@
 
 v1.0 supports the documented Pi 4 installation, its GBR WS2811 strip, and the
 PipeWire laptop-to-Pi audio link. The defaults keep the approved saturated Rainbow
-scene. This feature branch adds visible Standby / Sound / Auto controls, with a
-quick dim followed by standby after ten seconds of silence in Auto; the tagged v1.0 default remains 15 seconds.
+scene. Standby uses the saved palette; Sound uses Flow, Warble, or Punch and stays
+dim during silence. Select modes explicitly; there is no timed transition.
 
 ## Change the mood
 
@@ -17,8 +17,7 @@ sudo lights scene workshop
 sudo lights brightness 80
 sudo lights mode standby
 sudo lights mode sound
-sudo lights mode auto
-sudo lights quiet 10
+sudo lights effect warble
 sudo lights threshold 0.003
 ```
 
@@ -26,7 +25,7 @@ sudo lights threshold 0.003
 | --- | --- |
 | Rainbow | The original saturated bands, slowly moving along the full span. |
 | Aurora | Broad cyan, blue, and violet curtains, drifting at different speeds. |
-| Workshop | Uniform white; steady in Standby, follows brightness response in Sound/Auto. |
+| Workshop | Uniform white in Standby. |
 
 Changes apply within a second and fade over roughly two seconds. Brightness is a
 percentage here; the engine's `--brightness` argument remains 0–255. Settings are
@@ -34,9 +33,8 @@ saved in `/etc/sound-lighting.json` and survive restarts, upgrades, and reboots.
 Installer defaults never overwrite an existing settings file.
 
 `mode standby` (`idle` remains an alias) keeps animation but ignores audio.
-`mode sound` reacts and stays dim while silent; `mode auto` returns to the
-selected palette ten seconds after the last detected audio. White stays uniform
-and follows the same mode brightness behavior. Brightness 0 intentionally
+`mode sound` uses the selected musical effect and stays dim while silent.
+Palette and white tint settings belong to Standby. Brightness 0 intentionally
 turns output dark; it is saved too. To stop the process and clear the strip, use
 `sudo systemctl stop addy-bluetooth.service`.
 
@@ -47,7 +45,7 @@ driver.
 ## Know what is happening
 
 `lights status` reports the running version, scene, brightness, audio availability,
-RMS level, mode, timeout, and uptime. `lights status --json` is available for tools.
+RMS level, mode and uptime. `lights status --json` is available for tools.
 A status older than five seconds is marked **STALE** and returns a nonzero exit code.
 No status file means the service is stopped, starting, or not installed.
 

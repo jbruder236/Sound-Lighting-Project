@@ -1,4 +1,4 @@
-"""Live percentage slider with a generous hit area and precise dragging."""
+"""Live ranged slider with a generous hit area and precise dragging."""
 from rich.text import Text
 from textual.message import Message
 from textual.reactive import reactive
@@ -24,7 +24,11 @@ class Slider(Widget, can_focus=True):
         def control(self):
             return self.slider
 
-    def __init__(self, value=0, tooltip=None, gradient=None, **kwargs):
+    def __init__(self, value=0, tooltip=None, gradient=None,
+                 minimum=0, maximum=100, unit='%', **kwargs):
+        if maximum <= minimum:
+            raise ValueError('Slider maximum must exceed minimum')
+        self.minimum, self.maximum, self.unit = minimum, maximum, unit
         super().__init__(**kwargs)
         self.value = value
         self.tooltip = tooltip
@@ -32,15 +36,19 @@ class Slider(Widget, can_focus=True):
         self.drag_origin = self.drag_value = self.drag_start = 0
 
     def validate_value(self, value):
-        return max(0, min(100, round(value)))
+        return max(self.minimum, min(self.maximum, round(value)))
+
+    @property
+    def fraction(self):
+        return (self.value - self.minimum) / (self.maximum - self.minimum)
 
     @property
     def track_width(self):
-        return max(2, self.content_size.width - 6)
+        return max(2, self.content_size.width - (5 + len(self.unit)))
 
     def render(self):
         width = self.track_width
-        thumb = round(self.value / 100 * (width - 1))
+        thumb = round(self.fraction * (width - 1))
         text = Text(no_wrap=True)
         for x in range(width):
             style = 'bold' if x == thumb else '' if x < thumb else 'dim'
@@ -50,7 +58,7 @@ class Slider(Widget, can_focus=True):
                              int(b[j:j+2],16) * x/(width-1)) for j in (1,3,5)]
                 style += ' #' + ''.join(f'{c:02x}' for c in rgb)
             text.append('◆' if x == thumb else '━' if x < thumb else '─', style=style)
-        text.append(f' {self.value:3d}%', style='bold' if self.has_focus else '')
+        text.append(f' {self.value:3d}{self.unit}', style='bold' if self.has_focus else '')
         return text
 
     def change(self, value, final=False):
@@ -61,8 +69,9 @@ class Slider(Widget, can_focus=True):
 
     def move_to(self, x, fine=False):
         scale = .2 if fine else 1
-        self.drag_value = max(0, min(100, self.drag_value +
-                              (x-self.drag_origin) / (self.track_width-1) * 100 * scale))
+        self.drag_value = max(self.minimum, min(self.maximum, self.drag_value +
+                              (x-self.drag_origin) / (self.track_width-1) *
+                              (self.maximum-self.minimum) * scale))
         self.drag_origin = x
         self.change(self.drag_value)
 
@@ -75,10 +84,10 @@ class Slider(Widget, can_focus=True):
         if not 0 <= x < self.track_width:
             return
         self.drag_start = self.value
-        thumb = round(self.value / 100 * (self.track_width-1))
+        thumb = round(self.fraction * (self.track_width-1))
         # Grabbing the thumb keeps its exact value instead of snapping to a cell.
         if abs(x-thumb) > 1 and not event.shift:
-            self.change(x / (self.track_width-1) * 100)
+            self.change(self.minimum + x / (self.track_width-1) * (self.maximum-self.minimum))
         self.drag_origin, self.drag_value = event.x, self.value
         self.dragging = True
         self.capture_mouse()
@@ -117,7 +126,7 @@ class Slider(Widget, can_focus=True):
                       'right': self.value + 1, 'up': self.value + 1,
                       'shift+left': self.value - 5, 'shift+right': self.value + 5,
                       'pageup': self.value + 10, 'pagedown': self.value - 10,
-                      'home': 0, 'end': 100}
+                      'home': self.minimum, 'end': self.maximum}
             if event.key not in values:
                 return
             self.change(values[event.key])

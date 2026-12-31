@@ -31,7 +31,8 @@ if not flag.exists():
     raise SystemExit('Pi is powered off')
 class TestBackend(Backend):
     def status(self):
-        return {'updated_at': time.time(), 'stale': False, 'scene': self.settings().scene}
+        return {'updated_at': time.time(), 'stale': False, 'scene': self.settings().scene,
+                'blocks_per_strip': 2000, 'strip_count': 2, 'strip_preview': ['#123456'] * 4000}
     async def audio(self, target=None):
         return {'sink': True}
 asyncio.run(serve(TestBackend(sys.argv[2])))
@@ -54,6 +55,13 @@ asyncio.run(serve(TestBackend(sys.argv[2])))
                 self.assertEqual(backend.pending, {})
                 await backend.apply(brightness=178, color='#00ddff', scene='custom')
                 self.assertEqual(read_settings(config).brightness, 178)
+                # Largest supported library plus full output exceeds the old
+                # 8 KiB request / 64 KiB snapshot limits. Exercise real pipes.
+                combos = [{'name': f'Combo {i}', 'colors': [{'color': '#ff0000', 'leds': 2000}] * 32}
+                          for i in range(32)]
+                await backend.apply(combos=combos, combo='Combo 31', scene='sequence')
+                self.assertEqual(read_settings(config).combo, 'Combo 31')
+                self.assertEqual(len(backend.status()['strip_preview']), 4000)
                 children.append(backend.process.pid)
                 backend.process.kill()
                 async with asyncio.timeout(2):
@@ -65,6 +73,7 @@ asyncio.run(serve(TestBackend(sys.argv[2])))
                 await connected()
                 children.append(backend.process.pid)
                 self.assertEqual(backend.settings().brightness, 178)
+                self.assertEqual(backend.settings().combo, 'Combo 31')
                 self.assertNotEqual(children[0], children[1])
             finally:
                 task.cancel()

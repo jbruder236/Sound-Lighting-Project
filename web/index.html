@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#090d13" />
+    <title>Sound Lighting · Studio</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to controls</a>
+    <div class="workspace">
+      <header class="console-head">
+        <a class="brand" href="#studio" aria-label="Sound Lighting home">
+          <img src="/favicon.svg" alt="" width="36" height="36"/>
+          <span>Garage <strong>Studio</strong></span>
+        </a>
+        <nav aria-label="Main navigation">
+          <a href="#studio" class="nav-link active" data-view="studio"><span data-icon="studio"></span>Studio</a>
+          <a href="#library" class="nav-link" data-view="library"><span data-icon="palette"></span>Library</a>
+          <a href="#signal" class="nav-link" data-view="signal"><span data-icon="signal"></span>Signal</a>
+        </nav>
+        <div class="connection">
+          <span class="connection-pill" id="connection-pill">Connecting</span>
+          <button class="icon-button" id="help-open" aria-label="About this studio">?</button>
+        </div>
+      </header>
+      <main id="main" tabindex="-1">
+        <div id="connection-banner" class="notice" role="status" hidden></div>
+
+        <section class="view" id="view-studio" aria-labelledby="studio-heading">
+          <h1 class="sr-only" id="studio-heading">Garage lighting</h1>
+          <div class="studio-grid">
+            <article class="room-card">
+              <div class="room-title">
+                <div>
+                  <div class="eyebrow" id="room-kicker">AMBIENT</div>
+                  <h2 id="room-name">Garage</h2>
+                </div>
+                <div class="preview-tools">
+                  <span id="preview-badge" class="live-label">WAITING</span>
+                  <span id="render-rate" title="LED engine frame rate, distinct from browser refresh">— FPS</span>
+                  <button type="button" id="expand-garage" hidden aria-label="Full screen"
+                    title="Full screen. Press Esc to exit"><span data-icon="expand"></span></button>
+                </div>
+              </div>
+              <div class="garage" id="garage">
+                <div id="garage-notice" role="status">Opening the 3D garage…</div>
+                <canvas id="workshop" hidden tabindex="0" role="img" aria-label="Interactive 3D garage with LED strip preview"
+                  aria-describedby="orbit-help"></canvas>
+                <div class="orbit-tools" id="orbit-tools" hidden>
+                  <span id="orbit-hint" title="Shift-drag or twist with two fingers to roll"><span data-icon="orbit"></span>Drag to orbit</span>
+                  <label class="camera-picker" title="Camera position (1–4)">
+                    <span data-icon="camera"></span>
+                    <select id="camera-view" aria-label="3D camera position">
+                      <option value="aisle">Aisle</option>
+                      <option value="bench">Bench</option>
+                      <option value="bikes">Bikes</option>
+                      <option value="doorway">Doorway</option>
+                    </select>
+                  </label>
+                  <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+                  <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+                  <button type="button" id="reset-camera" aria-label="Reset view" title="Reset view (Home)"><span data-icon="reset"></span></button>
+                  <button type="button" id="exit-camera" aria-label="Exit full screen" title="Exit full screen"><span data-icon="collapse"></span></button>
+                </div>
+                <span id="orbit-help" class="sr-only">Drag or use arrows to orbit. Shift-drag, twist with two fingers, or use Q and E to roll. Pinch or use plus and minus to zoom. Press 1 through 4 for the aisle, bench, bikes or doorway. Home resets the selected view.</span>
+              </div>
+              <div class="strip-footer">
+                <div id="mini-strip" class="mini-strip" aria-label="Live strip commands"></div>
+                <div class="strip-heading">
+                  <button id="direction" type="button" title="Flip preview direction" aria-describedby="direction-help"></button>
+                  <span id="direction-help" class="sr-only">Reverse the preview only. Group 1 starts at the first location.</span>
+                  <span id="strip-count"></span>
+                  <button id="inspect-strip">Inspect output ↗</button>
+                </div>
+                <p id="preview-note" class="sr-only"></p>
+              </div>
+            </article>
+            <aside class="master-card">
+              <div class="master-head">
+                <label for="brightness"><span data-icon="sun"></span><span id="brightness-caption">Brightness</span></label>
+                <div class="brightness-value"><output id="brightness-value" for="brightness">—</output><span>%</span></div>
+                <button class="power-button" data-brightness="0" data-control><span data-icon="power"></span>Blackout</button>
+              </div>
+              <input
+                id="brightness"
+                class="range brightness-range"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="70"
+                data-setting="brightness"
+                disabled
+              />
+              <div class="intensity-presets" aria-label="Brightness presets">
+                <button data-brightness="20" data-control>20%</button
+                ><button data-brightness="50" data-control>50%</button
+                ><button data-brightness="80" data-control>80%</button
+                ><button data-brightness="100" data-control>100%</button>
+              </div>
+            </aside>
+          </div>
+          <div class="deck">
+            <div class="mode-switch" role="group" aria-label="Lighting mode">
+              <button data-mode="idle" data-control aria-pressed="true"><span data-icon="sun"></span>Ambient</button>
+              <button data-mode="sound" data-control aria-pressed="false"><span data-icon="wave"></span>Sound</button>
+            </div>
+            <div id="ambient-controls">
+              <div class="section-heading">
+                <div>
+                  <h2>Palettes</h2>
+                </div>
+                <a class="text-button" href="#library"
+                  >All patterns <span>↗</span></a
+                >
+              </div>
+              <div
+                class="palette-grid studio-palettes"
+                id="studio-palettes"
+              ></div>
+              <div class="quick-patterns" id="quick-patterns" hidden>
+                <div class="section-heading"><h2>Saved patterns</h2><a href="#library" class="text-button">Edit library ↗</a></div>
+                <div id="pattern-list"></div>
+              </div>
+              <div class="custom-controls panel" id="custom-controls" hidden>
+                <div>
+                  <span class="eyebrow">YOUR SIGNATURE COLOR</span>
+                  <h3>Custom color</h3>
+                </div>
+                <form id="custom-form" class="color-form">
+                  <label class="color-well"
+                    ><span class="sr-only">Pick custom color</span
+                    ><input
+                      type="color"
+                      id="custom-picker"
+                      value="#ff9646"
+                      data-control /></label
+                  ><label class="sr-only" for="custom-hex">Custom hex color</label
+                  ><input
+                    id="custom-hex"
+                    type="text"
+                    value="#ff9646"
+                    pattern="#[0-9a-fA-F]{6}"
+                    maxlength="7"
+                    spellcheck="false"
+                    required
+                    data-control
+                  /><button class="primary-button" type="submit" data-control>
+                    Apply color <span>↗</span>
+                  </button>
+                </form>
+              </div>
+              <div class="custom-controls panel" id="white-controls" hidden>
+                <div>
+                  <span class="eyebrow">WHITE BALANCE</span>
+                  <h3>White temperature</h3>
+                  <p>An RGB tint, tuned by feel.</p>
+                </div>
+                <div class="white-slider">
+                  <label for="white"
+                    >Warmth <output id="white-value">50</output></label
+                  ><input
+                    class="range white-range"
+                    type="range"
+                    min="0"
+                    max="100"
+                    id="white"
+                    data-setting="white"
+                    data-control
+                  />
+                  <div class="range-labels">
+                    <span>Warm amber</span><span>Cool daylight</span>
+                  </div>
+                </div>
+              </div>
+              <div class="selected-combo panel" id="selected-combo" hidden>
+                <div>
+                  <span class="eyebrow">REPEATING COLOR COMBO</span>
+                  <h3 id="selected-combo-name"></h3>
+                </div>
+                <button class="secondary-button" id="edit-selected" data-control>
+                  Edit pattern <span>↗</span>
+                </button>
+                <div class="combo-motion">
+                  <label for="sequence_speed"
+                    >Scroll speed
+                    <output id="sequence_speed-value">Still</output></label
+                  >
+                  <input
+                    id="sequence_speed"
+                    class="range"
+                    type="range"
+                    min="0"
+                    max="12"
+                    step="0.25"
+                    value="0"
+                    data-setting="sequence_speed"
+                    data-control
+                  />
+                  <div class="range-labels">
+                    <span>Still</span><span>Marching ants · 12 groups/s</span>
+                  </div>
+                  <div class="motion-footer">
+                    <p>Each color steps toward the end of the strip.</p>
+                    <button
+                      class="text-button"
+                      data-sequence-speed="0"
+                      data-control
+                    >
+                      Pause motion
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="sound-controls" hidden>
+              <div class="section-heading">
+                <div>
+                  <h2>Effects</h2>
+                </div>
+                <span class="muted" id="audio-state">Waiting for audio</span>
+              </div>
+              <div class="effect-grid" id="effect-grid"></div>
+              <div class="effect-detail">
+                <p id="effect-detail-description"></p>
+                  <div id="flow-control" hidden>
+                    <div>
+                      <label for="flow_motion">Color motion <output id="flow_motion-value">50%</output></label>
+                      <input id="flow_motion" class="range" type="range" min="0" max="100" value="50"
+                        data-setting="flow_motion" aria-describedby="motion-hint" data-control />
+                      <span class="sr-only" id="motion-hint">From gentle drift to fast, wide color sweeps.</span>
+                    </div>
+                    <div>
+                      <label for="flow_pulse">Brightness pulse <output id="flow_pulse-value">50%</output></label>
+                      <input id="flow_pulse" class="range" type="range" min="0" max="100" value="50"
+                        data-setting="flow_pulse" aria-describedby="pulse-hint" data-control />
+                      <span class="sr-only" id="pulse-hint">From steady light to deep swells, up to master brightness.</span>
+                    </div>
+                    <button id="flow-balanced" type="button" data-control
+                      title="Reset motion and pulse to 50% each" aria-label="Restore Balanced Flow">
+                      <span data-icon="reset"></span>Balanced
+                    </button>
+                  </div>
+                  <div id="punch-control" hidden>
+                    <label for="punch"
+                      >Intensity <output id="punch-value">50</output></label
+                    ><input
+                      id="punch"
+                      class="range"
+                      type="range"
+                      min="0"
+                      max="100"
+                      data-setting="punch"
+                      data-control
+                    />
+                    <div class="range-labels">
+                      <span>Gentle</span><span>Vivid</span>
+                    </div>
+                  </div>
+                  <div id="sections-control" hidden>
+                    <label for="sections_hz"
+                      >Sample rate
+                      <output id="sections_hz-value">10 Hz</output></label
+                    ><input
+                      id="sections_hz"
+                      class="range"
+                      type="range"
+                      min="5"
+                      max="60"
+                      data-setting="sections_hz"
+                      data-control
+                    />
+                    <div class="range-labels">
+                      <span>Slow drift · 5 Hz</span
+                      ><span>Fast motion · 60 Hz</span>
+                    </div>
+                  </div>
+              </div>
+              <div class="spectrum-view">
+                <div class="section-heading">
+                  <h2>Frequency spectrum <small id="surface-state"></small></h2>
+                  <div class="spectrum-tools">
+                    <div class="display-picker" role="group" aria-label="Spectrum style">
+                      <button data-display="surface" aria-pressed="true" type="button">Surface</button>
+                      <button data-display="stereo" aria-pressed="false" type="button">Stereo</button>
+                    </div>
+                    <a href="#signal" class="text-button" title="Signal details" aria-label="Signal details"><span data-icon="signal"></span>↗</a>
+                  </div>
+                </div>
+                <canvas id="surface" role="img" aria-label="Recent levels across six frequency bands. Bass at left, highs at right, newest readings in front."></canvas>
+                <div class="band-meters" id="studio-bands"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section
+          class="view"
+          id="view-library"
+          aria-labelledby="library-heading"
+          hidden
+        >
+          <div class="section-heading">
+            <h1 id="library-heading">Color library</h1>
+            <span class="muted">Selecting a palette turns on Ambient</span>
+          </div>
+          <div
+            class="palette-grid library-palettes"
+            id="library-palettes"
+          ></div>
+          <div class="section-heading combos-heading">
+            <div>
+              <h2>Patterns</h2>
+            </div>
+            <button class="primary-button" id="new-combo" data-control>
+              <span>+</span> Create a combo
+            </button>
+          </div>
+          <div class="combo-grid" id="combo-grid"></div>
+        </section>
+
+        <section
+          class="view"
+          id="view-signal"
+          aria-labelledby="signal-heading"
+          hidden
+        >
+          <div class="section-heading">
+            <h1 id="signal-heading">Signal &amp; health</h1>
+            <span id="hardware-label"></span>
+          </div>
+          <div class="signal-path" id="signal-path"></div>
+          <div class="signal-grid">
+            <article class="panel spectrum-panel">
+              <div class="card-heading">
+                <div>
+                  <h2>Frequency spectrum</h2>
+                </div>
+                <span class="live-label" id="spectrum-state">WAITING</span>
+              </div>
+              <div class="spectrum-bars" id="signal-bands"></div>
+              <p id="spectrum-reason" class="muted"></p>
+            </article>
+            <article class="panel signal-level">
+              <span class="eyebrow">SIGNAL LEVEL</span>
+              <div class="db-value">
+                <span id="rms-value">—</span><small>dBFS</small>
+              </div>
+              <canvas
+                id="history-canvas"
+                aria-label="Recent audio signal level, from minus 60 to zero dBFS"
+                role="img"
+              ></canvas>
+              <div class="range-labels">
+                <span>20 seconds ago</span><span>Now</span>
+              </div>
+              <p>
+                Absolute audio level. Light brightness stays independent of
+                speaker volume.
+              </p>
+            </article>
+          </div>
+          <div class="signal-grid">
+            <article class="panel timing-panel">
+              <div class="card-heading">
+                <span class="eyebrow">TIMING / MILLISECONDS</span
+                ><span class="muted">10-second averages</span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Journey</th>
+                    <th scope="col">Now</th>
+                    <th scope="col">Average</th>
+                  </tr>
+                </thead>
+                <tbody id="timing-rows"></tbody>
+              </table>
+              <dl class="latency">
+                <dt>Pi receipt → render start</dt><dd id="render-age">—</dd>
+                <dt>SSH round trip · 10 s p95</dt><dd id="link-p95">—</dd>
+                <dt id="playback-route">PipeWire output</dt><dd id="playback-ms">—</dd>
+              </dl>
+              <p>The Pi timer follows the frame the engine uses. SSH includes the return trip.
+                PipeWire estimates playback delay on a separate path. These readings
+                cannot measure the gap between sound and light in the room.</p>
+            </article>
+            <article class="panel hardware-panel">
+              <span class="eyebrow">THE INSTALLATION</span>
+              <h2>Garage hardware</h2>
+              <dl id="hardware-details"></dl>
+              <div class="timing-check">
+                <div class="card-heading">
+                  <span class="eyebrow" id="compare-title">Compare timing</span>
+                  <button id="pin-timing" type="button" class="text-button" disabled>Pin baseline</button>
+                </div>
+                <table aria-labelledby="compare-title">
+                  <thead><tr>
+                    <th scope="col">Measurement</th>
+                    <th scope="col">Last 10 s</th>
+                    <th scope="col">Pinned</th>
+                  </tr></thead>
+                  <tbody id="compare-rows"></tbody>
+                </table>
+                <p class="muted" id="compare-note"></p>
+              </div>
+            </article>
+          </div>
+          <details class="panel diagnostics">
+            <summary>
+              <span>Connection details</span
+              ><span class="muted">Raw evidence & troubleshooting</span>
+            </summary>
+            <div id="connection-details"></div>
+            <pre id="raw-status"></pre>
+          </details>
+        </section>
+        <footer class="page-footer">
+          <span><i class="status-dot" id="device-dot"></i><span id="device-status"></span></span>
+          <span id="viewers"></span>
+          <span><i class="status-dot" id="save-dot"></i><span id="save-state" role="status"></span></span>
+        </footer>
+      </main>
+    </div>
+
+    <dialog id="combo-dialog" aria-labelledby="combo-title">
+      <form id="combo-form">
+        <div class="dialog-header">
+          <div>
+            <span class="eyebrow">THE PATTERN WORKSHOP</span>
+            <h2 id="combo-title">Make something yours.</h2>
+          </div>
+          <button
+            type="button"
+            class="icon-button"
+            data-close="combo-dialog"
+            aria-label="Close pattern editor"
+          >
+            ×
+          </button>
+        </div>
+        <div class="dialog-body">
+          <label for="combo-name">Give it a name</label
+          ><input
+            id="combo-name"
+            type="text"
+            maxlength="40"
+            required
+            placeholder="Pattern name"
+            autocomplete="off"
+          />
+          <div class="draft-preview">
+            <div class="card-heading">
+              <span class="eyebrow">DESIGN PREVIEW</span
+              ><span class="muted" id="draft-count">100 groups</span>
+            </div>
+            <div id="draft-strip" class="block-grid"></div>
+            <p id="draft-note"></p>
+          </div>
+          <div class="draft-motion">
+            <label for="combo-speed"
+              >Scroll speed <output id="combo-speed-value">Still</output></label
+            >
+            <input
+              id="combo-speed"
+              class="range"
+              type="range"
+              min="0"
+              max="12"
+              step="0.25"
+              value="0"
+            />
+            <div class="range-labels">
+              <span>Still</span><span>Marching ants · 12 groups/s</span>
+            </div>
+            <p>
+              Preview the movement here. Save & apply starts it on the strip.
+            </p>
+          </div>
+          <div class="run-heading">
+            <span>COLORS & BLOCK SIZES</span><span>ORDER YOUR PALETTE</span>
+          </div>
+          <div id="color-runs"></div>
+          <div class="editor-tools">
+            <button type="button" class="secondary-button" id="add-color">
+              + Add color</button
+            ><label for="all-blocks"
+              >Set all sizes
+              <input
+                id="all-blocks"
+                type="number"
+                value="10"
+                min="1"
+                max="2000" /></label
+            ><button type="button" class="text-button" id="set-all">
+              Set all
+            </button>
+          </div>
+          <p class="form-error" id="combo-error" role="alert" hidden></p>
+        </div>
+        <div class="dialog-footer">
+          <p>
+            Repeats from the first block.<br />Saved to your Pi when applied.
+          </p>
+          <div>
+            <button
+              type="button"
+              class="secondary-button"
+              data-close="combo-dialog"
+            >
+              Cancel</button
+            ><button
+              class="primary-button"
+              id="save-combo"
+              type="submit"
+              data-control
+            >
+              Save & apply <span>↗</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="strip-dialog" aria-labelledby="strip-title">
+      <div class="dialog-header">
+        <div>
+          <span class="eyebrow">EVERY ADDRESSABLE GROUP</span>
+          <h2 id="strip-title">LED groups</h2>
+        </div>
+        <button
+          class="icon-button"
+          data-close="strip-dialog"
+          aria-label="Close output inspector"
+        >
+          ×
+        </button>
+      </div>
+      <div class="dialog-body">
+        <div id="full-strip" class="block-grid"></div>
+        <p id="full-strip-note"></p>
+        <p class="muted">
+          Read left to right, then down. Each cell is one addressable group. ×
+          means off. Display colors are boosted for readability; these are LED
+          commands, not measured light.
+        </p>
+      </div>
+    </dialog>
+    <dialog id="help-dialog" aria-labelledby="help-title">
+      <div class="dialog-header">
+        <div>
+          <span class="eyebrow">SOUND LIGHTING STUDIO</span>
+          <h2 id="help-title">Studio controls</h2>
+        </div>
+        <button
+          class="icon-button"
+          data-close="help-dialog"
+          aria-label="Close studio information"
+        >
+          ×
+        </button>
+      </div>
+      <div class="dialog-body help-body">
+        <p>
+          <strong>Shared controls.</strong> Changes are shared
+          live. Close the browser and the light engine keeps running. Your
+          settings and color combos are saved on the Pi.
+        </p>
+        <p>
+          <strong>Ambient</strong> is the engine’s Standby mode. Your selected colors stay on without audio. <strong>Sound</strong> follows
+          the existing audio feed and dims during silence.
+        </p>
+        <p>
+          <strong>Explore the garage.</strong> Choose a camera in the scene
+          or press 1–4 with the view focused. Drag or use the arrow keys to
+          look around. Shift-drag, twist with two fingers, or use Q and E to
+          roll. Pinch or press + and − to zoom. Home resets the current
+          camera.
+        </p>
+        <p>
+          <strong>Preview direction.</strong> Select the direction below the
+          scene to flip the preview on this device. The first location represents
+          group 1. The layout and reflections are approximate. Inspect output
+          shows every group, with dim colors boosted on screen.
+        </p>
+        <p>
+          <strong>Flow.</strong> Bass spreads warmer colors. Higher notes
+          bring in blues and violets. Raise <strong>Color motion</strong>
+          for faster, wider sweeps. <strong>Brightness pulse</strong> goes
+          from steady light at 0% to deep swells at 100%. Master brightness
+          sets the ceiling. <strong>Balanced</strong> resets both Flow
+          controls to 50% and leaves the master where you set it.
+        </p>
+        <p>
+          <strong>Frequency spectrum.</strong> Surface shows four seconds of
+          sound. Stereo shows six segmented meters with brief amber peaks.
+          Switching styles only changes this browser. The percentages under
+          both displays are the original band readings.
+        </p>
+        <p>
+          <strong>Make it yours.</strong> Open Library to pick a
+          palette or build a repeating combo. A combo stays a draft until you
+          save it.
+        </p>
+        <p>
+          <strong>Designed for a keyboard, too.</strong> Tab through controls,
+          use arrow keys on sliders, and Escape to close a dialog. Reduced
+          motion follows your system preference.
+        </p>
+        <p class="muted">
+          If the Pi disconnects, controls pause and reconnect automatically.
+          Unsent changes are discarded. Demo mode is separate and never touches
+          your hardware.
+        </p>
+      </div>
+    </dialog>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </body>
+</html>

@@ -17,55 +17,81 @@ from settings import VERSION, SCENES, Settings, SettingsWatcher, atomic_json, re
 
 from spectrum import SpectrumReader, HUES
 from colors import white_rgb
+from sequences import DEFAULT_COMBOS, SequenceMotion, sequence_pixels
+from flow import Flow
 from punch import Punch, smooth_pixels
 from warble import Warble
+from sections import Sections
+from stream_metrics import Rate
 
 TARGET = 'lighting_audio'
 RATE, CHUNK = 48000, 1024
 CAPTURE_LATENCY_MS = 20
 PALETTES = {'sunset': (0.98, 0.10), 'ocean': (0.51, 0.10),
             'ember': (0.04, 0.04), 'candy': (0.86, 0.10)}
+OUTPUT_GPIOS = {'pcm': (21,), 'pwm': (18,), 'pwm13': (13,), 'dual-pwm': (18, 13)}
+
+
+def output_strip(output, count, brightness):
+    """Keep strip 1 on GPIO18 when the second PWM strip is removed."""
+    from rpi_ws281x import PixelStrip, ws
+    if output in ('pwm', 'pwm13', 'dual-pwm') and Path('/sys/module/snd_bcm2835').exists():
+        raise RuntimeError('PWM requires onboard analog audio disabled; reboot after configuring it')
+    if output == 'dual-pwm':
+        from dual_pwm import DualPWMStrip
+        return DualPWMStrip(count, brightness)
+    return PixelStrip(count, OUTPUT_GPIOS[output][0], 800000, 10, False,
+                     brightness, 1 if output == 'pwm13' else 0, ws.WS2811_STRIP_GBR)
 
 
 class LightState:
     """Use actual sound, not merely an open audio device, to select the mode."""
-    def __init__(self, now, quiet_seconds=10, threshold=0.003):
-        self.quiet_seconds, self.threshold = quiet_seconds, threshold
-        self.last_sound = None
+    def __init__(self, now, threshold=0.003):
+        self.threshold = threshold
         self.last_update = now
         self.reference = 0.08
         self.envelope = self.mix = 0.0
         self.mode = 'idle'
         self.gain = 1.0
+        self.last_sound = -math.inf
 
-    def update(self, now, rms, reactive=True, behavior='auto', fast=False):
+    def update(self, now, rms, behavior='sound', fast=False, flow=False):
         dt = max(0.0, min(0.25, now - self.last_update))
         self.last_update = now
-        if rms >= self.threshold:
-            self.last_sound = now
-        self.mode = ('sound' if self.last_sound is not None and
-                     now - self.last_sound < self.quiet_seconds else 'idle')
-        if behavior == 'sound':
-            self.mode = 'sound'
-        if self.mode == 'sound' and (self.last_sound is None or now - self.last_sound > 0.25):
-            self.mode = 'quiet'
+        self.mode = 'idle' if behavior == 'idle' else 'sound' if rms >= self.threshold else 'quiet'
         self.reference = max(0.025, rms, self.reference * math.exp(-dt / 6))
         level = min(1.0, rms / self.reference) if rms >= self.threshold else 0.0
         tau = 0.45 if level > self.envelope else 1.6
         self.envelope += (level - self.envelope) * (1 - math.exp(-dt / tau))
-        if not reactive or behavior == 'idle':
-            self.mode = 'idle'
         gain = 0.08 if self.mode == 'quiet' else 1.0
         gain_tau = 0.22 if gain < self.gain else 1.0
-        if fast:
+        if self.mode == 'sound':
+            self.last_sound = now
+        if flow:
+            # Don't blink between notes or ramp up on a single noisy frame.
+            if self.mode == 'quiet' and now - self.last_sound < .16:
+                gain = self.gain
+            gain_tau = .30 if gain < self.gain else .14
+        elif fast:
             gain_tau = .1 if gain < self.gain else .06
         self.gain += (gain - self.gain) * (1 - math.exp(-dt / gain_tau))
         target = float(self.mode == 'sound')
         self.mix += (target - self.mix) * (1 - math.exp(-dt / 1.2))
 
 
-def frame(count, elapsed, state, scene='rainbow', color='#ff9646', white=50, spectrum=None):
+def master_brightness(current, target, dt):
+    """Blackout takes effect on the next update. Other adjustments ease in."""
+    if target == 0:
+        return 0.
+    return current + (target - current) * (1 - math.exp(-dt / .12))
+
+
+def frame(count, elapsed, state, scene='rainbow', color='#ff9646', white=50, spectrum=None,
+          combo=DEFAULT_COMBOS[0], blocks_per_strip=None, sequence_offset=0):
     """Keep the approved saturated palette; crossfade only motion and glow."""
+    if scene == 'sequence':
+        blocks = blocks_per_strip or count
+        return sequence_pixels(combo, blocks, math.ceil(count / blocks), state.gain, sequence_offset)[:count]
     if scene == 'workshop':
         level = (1 - .28 * (1 - state.envelope) * state.mix) * state.gain
         return [tuple(round(c * level) for c in white_rgb(white))] * count
@@ -103,11 +129,24 @@ def frame(count, elapsed, state, scene='rainbow', color='#ff9646', white=50, spe
 
 
 def output_preview(pixels, brightness):
-    """Sample actual smoothed commands after master brightness, not LED measurements."""
+    """Every smoothed RGB command after master brightness, not LED measurements."""
     if pixels is None or len(pixels) == 0:
         return []
     return ['#' + ''.join(f'{round(round(c) * round(brightness) / 255):02x}' for c in pixels[i])
-            for i in np.linspace(0, len(pixels) - 1, min(24, len(pixels)), dtype=int)]
+            for i in range(len(pixels))]
+
+
+def reaction_rms(bluetooth_rms, features):
+    """Prefer fresh laptop analysis, before speaker volume, including silence."""
+    return features['rms'] if features is not None else bluetooth_rms
+
+
+def absolute_sound_pixels(pixels, gain):
+    """Keep musical hues at the master light level, with only silence dimming."""
+    pixels = np.asarray(pixels, dtype=float)
+    peaks = pixels.max(axis=1, keepdims=True)
+    colors = np.divide(pixels, peaks, out=np.zeros_like(pixels), where=peaks > 0)
+    return colors * (255 * gain)
 
 
 class AudioReader:
@@ -226,34 +265,33 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--version', action='version', version=VERSION)
     ap.add_argument('--config', help='Validated settings JSON; hot-reloaded')
-    ap.add_argument('--status-file', help='Write live health JSON here once per second')
+    ap.add_argument('--status-file', help='Write live health and sampled LED commands here')
     ap.add_argument('--scene', choices=SCENES, default='rainbow')
     ap.add_argument('--seconds', type=float, default=10, help='0 means continuous')
     ap.add_argument('--count', type=int, default=100, help='Addressable groups per strip')
-    ap.add_argument('--outputs', choices=('pcm', 'dual-pwm'), default='pcm',
-                    help='One strip on GPIO21, or two on GPIO18 and GPIO13')
+    ap.add_argument('--outputs', choices=tuple(OUTPUT_GPIOS), default='pcm',
+                    help='pcm: GPIO21; pwm: strip 1 on GPIO18; pwm13: GPIO13 only; dual-pwm: GPIO18 + GPIO13')
     ap.add_argument('--brightness', type=int, default=255)
     ap.add_argument('--target', default=TARGET, help='PipeWire sink monitor to capture')
     ap.add_argument('--audio-user', default='pi', help='User owning the PipeWire session')
-    ap.add_argument('--quiet-seconds', type=float, default=10)
+    ap.add_argument('--mode', choices=('standby', 'sound'), default='standby')
     ap.add_argument('--threshold', type=float, default=0.003, help='Sound threshold as normalized RMS (0..1)')
     ap.add_argument('--audio-only', action='store_true', help='Test audio and mode transitions without GPIO')
     args = ap.parse_args()
     if not math.isfinite(args.seconds) or args.seconds < 0:
         ap.error('Duration must be finite and nonnegative')
-    if not math.isfinite(args.quiet_seconds) or args.quiet_seconds <= 0:
-        ap.error('Quiet timeout must be finite and positive')
     if not math.isfinite(args.threshold) or not 0 < args.threshold <= 1:
         ap.error('Threshold must be greater than 0 and at most 1')
     if not 1 <= args.count <= 2000 or not 0 <= args.brightness <= 255:
         ap.error('Count must be 1..2000 and brightness 0..255')
     if not args.audio_only and os.geteuid() != 0:
         ap.error('Use sudo for GPIO output')
-    pixel_count = args.count * (2 if args.outputs == 'dual-pwm' else 1)
+    output_gpios = OUTPUT_GPIOS[args.outputs]
+    pixel_count = args.count * len(output_gpios)
     try:
         initial = read_settings(args.config) if args.config else Settings.parse({
             'scene': args.scene, 'brightness': args.brightness,
-            'quiet_seconds': args.quiet_seconds, 'threshold': args.threshold})
+            'behavior': 'idle' if args.mode == 'standby' else 'sound', 'threshold': args.threshold})
     except (OSError, ValueError) as error:
         ap.error(str(error))
     watcher = SettingsWatcher(args.config, initial)
@@ -272,66 +310,104 @@ def main():
     max_rms = 0.0
     try:
         if not args.audio_only:
-            from rpi_ws281x import PixelStrip, Color, ws
-            if args.outputs == 'dual-pwm':
-                if Path('/sys/module/snd_bcm2835').exists():
-                    raise RuntimeError('Dual PWM requires onboard analog audio disabled; reboot after configuring it')
-                from dual_pwm import DualPWMStrip
-                strip = DualPWMStrip(args.count, initial.brightness)
-            else:
-                strip = PixelStrip(args.count, 21, 800000, 10, False,
-                                  initial.brightness, 0, ws.WS2811_STRIP_GBR)
+            from rpi_ws281x import Color
+            strip = output_strip(args.outputs, args.count, initial.brightness)
             strip.begin()
             initialized = True
         start = time.monotonic()
-        state = LightState(start, initial.quiet_seconds, initial.threshold)
+        state = LightState(start, initial.threshold)
+        if initial.behavior == 'sound' and initial.frequency_style == 'flow':
+            state.gain = .08
+        flow = None
+        transition = None
         punch = Punch(start)
         warble = Warble()
+        sections = Sections(start, args.count, initial.sections_hz)
+        sequence_motion = SequenceMotion(start)
         config = initial
         next_settings = next_status = start
         last_render = start
+        next_render = start
+        render_rate = Rate(start)
         brightness = float(initial.brightness)
         previous_pixels = None
+        display_pixels = None
         last_status_error = None
-        print(f'Mode: idle. Sound returns automatically; quiet timeout {initial.quiet_seconds:g}s.', flush=True)
+        print(f'Mode: {initial.behavior}. Standby and Sound are selected explicitly.', flush=True)
         while not stopping:
             now = time.monotonic()
             if args.seconds and now - start >= args.seconds:
                 break
             dt = min(0.25, max(0.001, now - last_render))
             last_render = now
+            render_rate.tick(now)
             if now >= next_settings:
                 config = watcher.reload()
-                state.quiet_seconds, state.threshold = config.quiet_seconds, config.threshold
-                next_settings = now + .1
-            rms = reader.poll(now)
+                state.threshold = config.threshold
+                next_settings = now + .025
+            bluetooth_rms = reader.poll(now)
+            features = spectrum_reader.poll(now)
+            rms = reaction_rms(bluetooth_rms, features)
             max_rms = max(max_rms, rms)
             previous_mode = state.mode
-            fast = config.color_source == 'spectrum'
-            state.update(now, rms, behavior=config.behavior, fast=fast)
+            fast = config.behavior == 'sound'
+            flow_mode = fast and config.frequency_style == 'flow'
+            state.update(now, rms, behavior=config.behavior, fast=fast, flow=flow_mode)
             if state.mode != previous_mode:
                 print(f'Mode: {state.mode} (RMS={rms:.4f}).', flush=True)
-            features = spectrum_reader.poll(now)
             punch.update(now, features, config.threshold,
                          config.punch if config.frequency_style == 'punch' else 45)
             warble.update(dt, punch.level, punch.bands)
+            sections.update(now, features, config.threshold, config.sections_hz)
+            section_mode = fast and config.frequency_style == 'sections'
             spectral_active = bool(config.color_source == 'spectrum' and state.mode == 'sound'
                                    and features and features['rms'] >= config.threshold
-                                   and max(features['bands']) > 0)
+                                   and max(features['bands']) > 0 and not section_mode)
             render_scene = 'spectrum' if spectral_active else config.scene
+            sequence_active = not fast and config.scene == 'sequence'
+            sequence_offset = sequence_motion.update(now, config.selected_combo,
+                                                     config.sequence_speed if sequence_active else 0.)
+            marching = sequence_active and config.sequence_speed > 0
             if strip is not None:
-                pixels = (punch.frame(pixel_count, features, state.gain)
-                          if fast and features and state.mode != 'idle' else
-                          frame(pixel_count, now - start, state, render_scene,
-                                config.color, config.white, features))
-                if fast and features and state.mode != 'idle' and config.frequency_style == 'warble':
-                    pixels = warble.frame(pixels, args.count)
-                desired = np.array(pixels, dtype=float)
-                previous_pixels = smooth_pixels(previous_pixels, desired, dt,
-                    fast=bool(fast and features and state.mode != 'idle'), quiet=state.mode == 'quiet')
-                brightness += (config.brightness - brightness) * (1 - math.exp(-dt / 0.65))
+                use_flow = flow_mode and features is not None
+                if use_flow != (flow is not None):
+                    flow = Flow(pixel_count) if use_flow else None
+                    transition = display_pixels
+                    transition_start = now
+                if use_flow:
+                    flow.update(dt, features, config.threshold, config.flow_motion, config.flow_pulse)
+                    previous_pixels = np.asarray(flow.frame())
+                    # Flow has already shaped the light at each group. Normalizing
+                    # here would erase both the pulse and the spatial accents.
+                    display_pixels = previous_pixels * state.gain
+                else:
+                    if section_mode:
+                        pixels = sections.frame(pixel_count, args.count, state.gain)
+                    elif fast and features:
+                        pixels = punch.frame(pixel_count, features, state.gain)
+                        if config.frequency_style == 'warble':
+                            pixels = warble.frame(pixels, args.count)
+                    else:
+                        pixels = frame(pixel_count, now - start, state, render_scene, config.color,
+                                       config.white, features, config.selected_combo, args.count, sequence_offset)
+                    desired = np.array(pixels, dtype=float)
+                    # Marching preserves whole groups and black gaps.
+                    previous_pixels = desired if marching else smooth_pixels(
+                        previous_pixels, desired, dt, fast=bool(fast and features), quiet=state.mode == 'quiet')
+                    display_pixels = (absolute_sound_pixels(previous_pixels, state.gain)
+                                      if fast else previous_pixels)
+                # Blend the actual commands across both edges of Flow, including
+                # FFT loss and recovery. Never lift a dim frame to full on exit.
+                if not fast:
+                    transition = None
+                if transition is not None:
+                    t = min(1., (now - transition_start) / .45)
+                    display_pixels = transition + (display_pixels - transition) * (t * t * (3 - 2 * t))
+                    if t == 1.:
+                        transition = None
+                brightness = master_brightness(brightness, config.brightness, dt)
                 strip.setBrightness(round(brightness))
-                for i, rgb in enumerate(previous_pixels):
+                for i, rgb in enumerate(display_pixels):
                     strip.setPixelColor(i, Color(*(round(c) for c in rgb)))
                 strip.show()
             if args.status_file and now >= next_status:
@@ -340,20 +416,33 @@ def main():
                         **reader.status(now), **spectrum_reader.status(now),
                         'version': VERSION, 'state': 'running', 'updated_at': time.time(),
                         'pid': os.getpid(), 'target': args.target,
-                        'output_gpios': [18, 13] if args.outputs == 'dual-pwm' else [21],
+                        'output_gpios': output_gpios,
                         'pixel_count': pixel_count,
+                        'blocks_per_strip': args.count,
+                        'strip_count': len(output_gpios),
                         'uptime_seconds': round(now - start, 1), 'scene': config.scene,
                         'brightness_percent': round(config.brightness / 255 * 100),
                         'mode': state.mode, 'behavior': config.behavior, 'color': config.color,
                         'white': config.white, 'color_source': config.color_source,
                         'frequency_style': config.frequency_style,
+                        'flow_motion': config.flow_motion, 'flow_pulse': config.flow_pulse,
                         'punch': config.punch,
+                        'color_delta': config.color_delta,
+                        'sections_hz': config.sections_hz,
+                        'combo': config.combo,
+                        'sequence_speed': config.sequence_speed,
+                        'sequence_offset': sequence_offset,
+                        'render_hz': render_rate.hz(now),
+                        'render_input_age_ms': spectrum_reader.frame_age_ms,
+                        'render_fft_hz': spectrum_reader.applied.hz(now),
                         'spectrum_active': spectral_active,
-                        'strip_preview': output_preview(previous_pixels, brightness),
+                        'effect_active': bool(state.mode == 'sound' and features and
+                                              max(features['bands']) > 0) if section_mode else spectral_active,
+                        'strip_preview': output_preview(display_pixels, brightness),
                         'output_gain_percent': round(state.gain * 100),
+                        'reaction_source': 'spectrum' if features is not None else 'bluetooth',
+                        'bluetooth_rms': round(bluetooth_rms, 5),
                         'rms': round(rms, 5),
-                        'sound_age_seconds': None if state.last_sound is None else round(now - state.last_sound, 1),
-                        'quiet_seconds': config.quiet_seconds,
                         'settings_error': watcher.error,
                     })
                     last_status_error = None
@@ -361,8 +450,13 @@ def main():
                     if str(error) != last_status_error:
                         print(f'Status write failed: {error}', flush=True)
                         last_status_error = str(error)
-                next_status = now + .2
-            time.sleep(max(0, 1 / (60 if fast else 30) - (time.monotonic() - now)))
+                next_status = now + .08
+            period = 1 / (60 if fast else 30)
+            next_render += period
+            finished = time.monotonic()
+            if next_render < finished:
+                next_render += (math.floor((finished - next_render) / period) + 1) * period
+            time.sleep(max(0, next_render - time.monotonic()))
         print(f'Audio blocks={reader.blocks}, max RMS={max_rms:.3f}, peak={reader.peak:.3f}', flush=True)
     finally:
         try:

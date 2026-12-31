@@ -74,14 +74,14 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             app.query_one('#scene', Select).value = 'aurora'
             await pilot.pause()
             self.assertEqual(self.backend.settings().scene, 'aurora')
-            # A separate CLI writer changed the timeout; the UI must preserve it.
-            self.backend.save(quiet_seconds=30)
+            # A separate CLI writer changed the threshold; the UI must preserve it.
+            self.backend.save(threshold=.01)
             slider = app.query_one('#brightness-slider', Slider)
             slider.focus()
             await pilot.press('home', *(['pageup'] * 7))
             await pilot.pause(.5)
             self.assertEqual(self.backend.settings().brightness, 178)
-            self.assertEqual(self.backend.settings().quiet_seconds, 30)
+            self.assertEqual(self.backend.settings().threshold, .01)
             self.assertFalse(app.query('#brightness, #set-brightness'))
             await pilot.click('#pick-color')
             await pilot.pause()
@@ -118,7 +118,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(app.query_one('#punch-slider').disabled)
             app.action_idle()
             await pilot.pause()
-            self.assertEqual(self.backend.settings().behavior, 'auto')
+            self.assertEqual(self.backend.settings().behavior, 'idle')
             self.assertIn('OFFLINE', str(app.query_one('#health', Static).render()))
 
     async def test_opening_preserves_existing_preferences(self):
@@ -173,11 +173,6 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.backend.settings().scene, 'workshop')
             self.assertEqual(self.backend.settings().white, 100)
             self.assertEqual(self.backend.settings().brightness, 31)
-            atomic_json(self.status, {'updated_at': time.time(), 'analysis_window_ms': 21.33,
-                                     'capture_requested_ms': 20})
-            app.refresh_status()
-            self.assertIn('unmeasured', str(app.query_one('#timing', Static).render()))
-            self.assertIn('21.33 ms', str(app.query_one('#timing', Static).render()))
 
     async def test_mode_buttons_frequency_pane_and_stale_visuals(self):
         from spectrum_pane import BandChart, StripPreview
@@ -204,9 +199,35 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.backend.settings().frequency_style, 'warble')
             self.assertEqual(app.query_one('#frequency-warble', Button).variant, 'primary')
             self.assertFalse(app.query_one('#punch-control').display)
+            await pilot.click('#frequency-sections')
+            await pilot.pause()
+            self.assertEqual(self.backend.settings().frequency_style, 'sections')
+            self.assertEqual(app.query_one('#frequency-sections', Button).variant, 'primary')
+            self.assertTrue(app.query_one('#sections-rate-control').display)
+            rate = app.query_one('#sections-rate-slider')
+            rate.focus()
+            await pilot.press('home')
+            await pilot.pause(.4)
+            self.assertEqual(self.backend.settings().sections_hz, 5)
+            await pilot.press('end')
+            await pilot.pause(.4)
+            self.assertEqual(self.backend.settings().sections_hz, 60)
+            self.assertIn('60 Hz', rate.render().plain)
+            self.assertEqual(self.backend.settings().brightness, 255)
+            atomic_json(self.status, dict(updated_at=time.time(), behavior='sound',
+                frequency_style='sections', mode='sound', audio='receiving',
+                effect_active=True, spectrum='receiving', sections_hz=60, strip_preview=['#ff8000'],
+                spectrum_delivery_hz=60, render_fft_hz=59.9, render_hz=60, spectrum_buffer_ms=100))
+            app.refresh_status()
+            self.assertIn('Sections · active', str(app.query_one('#spectrum-control', Static).render()))
+            self.assertIn('Pi 60.0 → lights 59.9 Hz', str(app.query_one('#fft-cadence', Static).render()))
+            self.assertIn('buffer 100 ms', str(app.query_one('#fft-cadence', Static).render()))
+            self.assertIn('SECTIONS', str(app.query_one('#health', Static).render()))
+            self.assertTrue(app.query_one(BandChart).display)
             await pilot.click('#frequency-punch')
             await pilot.pause()
             self.assertEqual(self.backend.settings().frequency_style, 'punch')
+            self.assertFalse(app.query_one('#sections-rate-control').display)
             self.assertEqual(app.query_one('#frequency-punch', Button).variant, 'primary')
             self.assertTrue(app.query_one('#punch-control').display)
             app.query_one('#punch-slider').focus()
@@ -219,7 +240,8 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             atomic_json(self.status, dict(updated_at=time.time(), color_source='spectrum',
                 frequency_style='punch',
                 scene='rainbow', spectrum='receiving', spectrum_bands=[.8, .1, .1, 0, 0, 0],
-                spectrum_active=True, strip_preview=['#ff8000', '#ff3000']))
+                spectrum_active=True, blocks_per_strip=2, strip_count=1,
+                strip_preview=['#ff8000', '#ff3000']))
             app.refresh_status()
             self.assertEqual(app.query_one(BandChart).levels[0], .8)
             self.assertEqual(app.query_one(StripPreview).colors[0], '#ff8000')
@@ -233,14 +255,19 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             self.assertEqual(self.backend.settings().behavior, 'idle')
             self.assertFalse(app.query_one('#effect-controls').display)
-            self.assertEqual(app.query_one('#mode-idle').size.height, 3)
-            self.assertGreater(app.query_one('#connection').region.y, app.query_one('#monitor').region.y)
-            await pilot.click('#mode-auto')
+            self.assertEqual(app.query_one('#mode-idle').size.height, 1)
+            self.assertFalse(app.query_one('#monitor').display)
+            self.assertFalse(app.query_one('#stats-panel').display)
+            self.assertTrue(app.query_one('#palette-controls').display)
+            self.assertFalse(app.query('#mode-auto, #source-palette'))
+            await pilot.click('#mode-sound')
             await pilot.pause()
-            self.assertEqual(self.backend.settings().behavior, 'auto')
+            self.assertEqual(self.backend.settings().behavior, 'sound')
             self.assertTrue(app.query_one('#effect-controls').display)
+            self.assertFalse(app.query_one('#palette-controls').display)
+            self.assertTrue(app.query_one('#stats-panel').display)
             await pilot.resize_terminal(54, 38)
-            await pilot.click('#source-palette')
+            await pilot.click('#mode-idle')
             await pilot.pause()
             self.assertFalse(app.query_one('#spectrum-pane').display)
 
@@ -298,6 +325,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_sound_history_relative_scale_and_fast_sampling(self):
         from sound_history import SoundHistory
         from unittest.mock import patch
+        self.backend.save(behavior='sound')
         app = Dashboard(self.backend)
         async with app.run_test(size=(100, 48)) as pilot:
             await pilot.pause()
@@ -305,7 +333,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             chart = app.query_one('#wave', SoundHistory)
             chart.data = [.02] * 60
             before = chart.render().plain.splitlines()
-            self.assertEqual(len(before), 4)
+            self.assertEqual(len(before), 3)
             self.assertTrue(any(0x2801 <= ord(c) <= 0x28ff for c in ''.join(before)))
             chart.data = [1.] + [.02] * 59
             after = chart.render().plain.splitlines()

@@ -5,25 +5,38 @@ import math
 import os
 from pathlib import Path
 import tempfile
+from flow import DEFAULT_MOTION, DEFAULT_PULSE
+from sections import MIN_HZ, MAX_HZ, DEFAULT_HZ
+from sequences import ColorCombo, DEFAULT_COMBOS, MAX_COMBOS, MAX_SEQUENCE_SPEED
 
-VERSION = '1.1.0-dev'
+VERSION = '1.2.0-dev'
 CONFIG_PATH = '/etc/sound-lighting.json'
 STATUS_PATH = '/run/sound-lighting/status.json'
-SCENES = ('rainbow', 'spectrum', 'aurora', 'sunset', 'ocean', 'ember', 'candy', 'workshop', 'custom')
+SCENES = ('rainbow', 'spectrum', 'aurora', 'sunset', 'ocean', 'ember', 'candy', 'workshop', 'custom', 'sequence')
 
 
 @dataclass(frozen=True)
 class Settings:
     scene: str = 'rainbow'
     brightness: int = 255
-    behavior: str = 'auto'
-    quiet_seconds: float = 10
+    behavior: str = 'idle'
     threshold: float = 0.003
     color: str = '#ff9646'
     white: int = 50
     color_source: str = 'palette'
     frequency_style: str = 'flow'
     punch: int = 50
+    color_delta: int = 50
+    sections_hz: int = DEFAULT_HZ
+    combos: tuple[ColorCombo, ...] = DEFAULT_COMBOS
+    combo: str = DEFAULT_COMBOS[0].name
+    sequence_speed: float = 0.
+    flow_motion: int = DEFAULT_MOTION
+    flow_pulse: int = DEFAULT_PULSE
+
+    @property
+    def selected_combo(self):
+        return next(combo for combo in self.combos if combo.name == self.combo)
 
     @classmethod
     def parse(cls, values):
@@ -33,36 +46,66 @@ class Settings:
         if unknown:
             raise ValueError('Unknown settings: ' + ', '.join(sorted(unknown)))
         merged = asdict(cls()) | values
+        combos = merged['combos']
+        if not isinstance(combos, (list, tuple)) or not 1 <= len(combos) <= MAX_COMBOS:
+            raise ValueError(f'Save 1–{MAX_COMBOS} color combos')
+        merged['combos'] = tuple(ColorCombo.parse(combo) for combo in combos)
+        names = [combo.name for combo in merged['combos']]
+        if len(set(name.casefold() for name in names)) != len(names):
+            raise ValueError('Each combo needs a unique name')
+        if merged['combo'] not in names:
+            raise ValueError('Choose a saved color combo')
+        speed = merged['sequence_speed']
+        if type(speed) not in (int, float) or not math.isfinite(speed) or not 0 <= speed <= MAX_SEQUENCE_SPEED:
+            raise ValueError(f'sequence_speed must be a finite number from 0 to {MAX_SEQUENCE_SPEED} groups per second')
         if merged['scene'] not in SCENES:
             raise ValueError('scene must be one of: ' + ', '.join(SCENES))
         if merged['scene'] == 'spectrum':
             merged.update(scene='rainbow', color_source='spectrum')
         if merged['color_source'] not in ('palette', 'spectrum'):
             raise ValueError('color_source must be palette or spectrum')
-        if merged['frequency_style'] not in ('flow', 'warble', 'punch'):
-            raise ValueError('frequency_style must be flow, warble, or punch')
-        if type(merged['punch']) is not int or not 0 <= merged['punch'] <= 100:
-            raise ValueError('punch must be an integer from 0 to 100')
+        if merged['frequency_style'] not in ('flow', 'warble', 'punch', 'sections'):
+            raise ValueError('frequency_style must be flow, warble, punch, or sections')
+        for key in ('flow_motion', 'flow_pulse', 'punch', 'color_delta'):
+            if type(merged[key]) is not int or not 0 <= merged[key] <= 100:
+                raise ValueError(f'{key} must be an integer from 0 to 100')
+        if type(merged['sections_hz']) is not int or not MIN_HZ <= merged['sections_hz'] <= MAX_HZ:
+            raise ValueError(f'sections_hz must be an integer from {MIN_HZ} to {MAX_HZ}')
         color = merged['color']
         if (not isinstance(color, str) or len(color) != 7 or color[0] != '#'
                 or any(c not in '0123456789abcdefABCDEF' for c in color[1:])):
             raise ValueError('color must be a six-digit hex color, e.g. #ff9646')
         merged['color'] = color.lower()
-        if merged['behavior'] not in ('auto', 'idle', 'sound'):
-            raise ValueError('behavior must be auto, idle (standby), or sound')
+        if merged['behavior'] not in ('idle', 'sound'):
+            raise ValueError('behavior must be idle (standby) or sound')
+        if merged['behavior'] == 'sound':
+            merged['color_source'] = 'spectrum'
         if type(merged['brightness']) is not int or not 0 <= merged['brightness'] <= 255:
             raise ValueError('brightness must be an integer from 0 to 255')
         if type(merged['white']) is not int or not 0 <= merged['white'] <= 100:
             raise ValueError('white must be an integer from 0 (warm) to 100 (cool)')
-        for key, low, high in [('quiet_seconds', 0.1, 3600), ('threshold', 0.000001, 1)]:
+        for key, low, high in [('threshold', 0.000001, 1)]:
             value = merged[key]
             if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
                 raise ValueError(f'{key} must be a finite number from {low} to {high}')
         return cls(**merged)
 
 
+def saved_settings(raw):
+    values = json.loads(raw)
+    # File migration only: obsolete settings never enter the mode engine.
+    if isinstance(values, dict):
+        values.pop('quiet_seconds', None)
+        # The old travel limit used different units. Start at Balanced even
+        # if the previous slider had been pushed to its limit.
+        values.pop('flow_speed', None)
+        if values.get('behavior') == 'auto':
+            values['behavior'] = 'sound'
+    return Settings.parse(values)
+
+
 def read_settings(path):
-    return Settings.parse(json.loads(Path(path).read_text()))
+    return saved_settings(Path(path).read_text())
 
 
 def atomic_json(path, values):
@@ -97,7 +140,7 @@ class SettingsWatcher:
             if raw == self.seen and self.error is None:
                 return self.current
             self.seen = raw
-            candidate = Settings.parse(json.loads(raw))
+            candidate = saved_settings(raw)
         except (OSError, ValueError) as error:
             message = str(error)
             if message != self.error:

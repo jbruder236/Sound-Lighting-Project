@@ -1,4 +1,4 @@
-"""A gentle center-out ripple over Flow's existing musical color field."""
+"""A gentle center-out ripple over a fixed-strength Punch color field."""
 import math
 
 

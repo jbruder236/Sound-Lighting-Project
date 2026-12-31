@@ -9,6 +9,8 @@ from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.widgets import Label, Static
 from spectrum import BANDS, HUES, PUNCH_HUES
+from connection_health import music_fault
+from led_preview import LEDPreview, strip_layout
 
 COLORS = ['#' + ''.join(f'{round(c*255):02x}' for c in colorsys.hsv_to_rgb(h, 1, 1)) for h in HUES]
 RANGES = ('40–160', '160–400', '400–1k', '1k–2.5k', '2.5k–6k', '6k–12k')
@@ -76,52 +78,59 @@ class BandChart(Static):
         return text
 
 
-class StripPreview(Static):
-    colors = ()
-
-    def render(self):
-        text = Text(no_wrap=True)
-        width = self.content_size.width
-        if self.colors:
-            for x in range(width):
-                text.append('█', style=self.colors[min(len(self.colors)-1, x * len(self.colors) // max(1, width))])
-        else:
-            text.append('Output unavailable', style='dim')
-        return text
+class StripPreview(LEDPreview):
+    """All addressable blocks, including separate strips, without resampling."""
 
 
 class SpectrumPane(Vertical):
     def compose(self) -> ComposeResult:
-        yield Label('music · live', classes='eyebrow')
+        yield Label('music · laptop FFT', classes='eyebrow')
+        yield Static('', id='fft-source', classes='muted', markup=False)
         yield Static('', id='spectrum-control', markup=False)
+        yield Static('', id='fft-cadence', classes='muted', markup=False)
         yield BandChart(id='bands')
-        yield Static('strip · live output', classes='muted')
+        yield Static('strip · live colors · boosted for clarity', classes='muted')
         yield StripPreview(id='strip-preview')
-        yield Static('', id='spectrum', classes='muted', markup=False)
 
     def on_mount(self):
-        self.query_one(BandChart).tooltip = 'Measured energy shares · fixed expanded bar scale · fast attack, 90 ms release · falling peak marks · live feed up to 20 Hz'
-        self.query_one(StripPreview).tooltip = 'Sampled smoothed RGB commands, including brightness. Screen colors approximate the LEDs.'
+        self.query_one(BandChart).tooltip = 'Measured energy shares · fixed expanded bar scale · fast attack, 90 ms release · falling peak marks · 60 Hz analysis · chart telemetry up to 20 Hz'
+        self.query_one('#fft-cadence').tooltip = ('Measured over 10 seconds: fresh laptop FFTs, frames received by the Pi, '
+            'and distinct frames consumed by the light engine. Render rate counts LED frames. '
+            'The bounded playback buffer absorbs Wi-Fi bursts; it adds the shown delay.')
+        self.query_one(StripPreview).tooltip = 'Every LED block in order. Preview colors are boosted for readability; LED brightness is unchanged. × marks an off block.'
 
     def show_status(self, data):
         stale = data.get('stale', True)
-        receiving = not stale and data.get('spectrum') == 'receiving'
+        receiving = data.get('control_connected', not stale) and data.get('spectrum') == 'receiving'
         chart = self.query_one(BandChart)
         hues = PUNCH_HUES
         chart.band_colors = ['#' + ''.join(f'{round(c*255):02x}' for c in colorsys.hsv_to_rgb(h, 1, 1)) for h in hues]
         chart.update_levels(data.get('spectrum_bands', [0.] * 6), receiving)
         preview = self.query_one(StripPreview)
-        preview.colors = data.get('strip_preview', []) if not stale else []
-        preview.refresh()
+        blocks, strips, known = strip_layout(data)
+        preview.show_colors(data.get('strip_preview', []) if not stale and known else [], blocks, strips,
+                            'Output unavailable' if stale else 'Full strip preview requires the updated Pi engine')
         palette = 'White' if data.get('scene') == 'workshop' else data.get('scene', 'palette').title()
-        state = ('Offline · waiting for Pi' if stale else
-                 ('Punch · notes → color · level → contrast' if data.get('frequency_style') == 'punch'
-                  else 'Warble · center → ends · musical ripples' if data.get('frequency_style') == 'warble'
-                  else 'Flow · musical color · smooth glow') if data.get('spectrum_active') else
+        sections = data.get('frequency_style') == 'sections' and data.get('behavior') == 'sound'
+        fault = music_fault(data)
+        publisher = data.get('publisher')
+        def rate(value):
+            return f'{value:.1f}' if type(value) in (int, float) and math.isfinite(value) and value >= 0 else '—'
+        analyzed = (publisher or {}).get('analysis_hz') if (publisher or {}).get('fresh') else None
+        arrived = data.get('spectrum_delivery_hz') if receiving else None
+        used = data.get('render_fft_hz') if receiving and not stale else None
+        rendered = data.get('render_hz') if not stale else None
+        self.query_one('#fft-cadence', Static).update(
+            f'FFT {rate(analyzed)} → Pi {rate(arrived)} → lights {rate(used)} Hz\n'
+            f'Render {rate(rendered)} fps · buffer {data.get("spectrum_buffer_ms", 0)} ms')
+        source = f"{publisher.get('target', 'audio')}.monitor · capture {publisher.get('capture', 'unknown')}" if publisher and publisher.get('fresh') else 'Laptop monitor → FFT → Pi over IP'
+        self.query_one('#fft-source', Static).update(
+            f"Blended FFT color → {data.get('sections_hz', 10)} samples/s → smooth motion" if sections else source)
+        chart.display = True
+        state = (fault if fault else
+                 'Pi engine status missing or stale — see Link' if stale else
+                 data.get('frequency_style', 'flow').title() + ' · active' if data.get('effect_active', data.get('spectrum_active')) else
                  f'{palette} · standby' if data.get('mode') == 'idle' else
-                 f'{palette} · quiet glow' if data.get('mode') == 'quiet' else
-                 f'{palette} fallback · laptop unavailable' if not receiving else
+                 'Quiet · waiting for music' if data.get('mode') == 'quiet' else
                  f'{palette} fallback · no tonal signal')
         self.query_one('#spectrum-control', Static).update(state)
-        self.query_one('#spectrum', Static).update('FFT — · feed unavailable' if not receiving else
-            f"FFT {data.get('spectrum_fft_ms', 0):g} ms · SSH {data.get('spectrum_ssh_rtt_ms', 0):g} ms RTT · age {data.get('spectrum_age_ms', 0)} ms")

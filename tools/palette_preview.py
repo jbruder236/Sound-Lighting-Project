@@ -5,8 +5,10 @@ from colors import white_rgb
 
 
 def scene_label(scene, config):
-    label = Text(('White' if scene == 'workshop' else scene.title()).ljust(9) + ' ')
-    if scene == 'custom':
+    label = Text({'workshop': 'White', 'sequence': 'Combos'}.get(scene, scene.title()).ljust(9) + ' ')
+    if scene == 'sequence':
+        swatches = [run.color for run in config.selected_combo.colors]
+    elif scene == 'custom':
         swatches = [config.color] * 6
     elif scene == 'workshop':
         swatches = ['#' + ''.join(f'{c:02x}' for c in white_rgb(tint)) for tint in (0, 20, 40, 60, 80, 100)]

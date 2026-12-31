@@ -1,6 +1,78 @@
 # Version notes
 
+## Experimental · feature/aurora-web-studio
+
+- Adapt the Pi playback target to observed jitter, bound queued sender age to
+  two FFT hops, and speed up color changes and brightness control. Blackout
+  now bypasses the master fade. Keep the existing single-output PWM options.
+- Let both capture and SSH finish cleaning up their subprocesses when the
+  publisher stops, even if one finishes before the other.
+- Report receipt-to-render time for the actual selected frame, 10-second
+  SSH p95, and the selected Garage sink’s PipeWire playback estimate. Pin
+  a timing sample in Signal to compare connections or speaker outputs.
+- Rebuild the Three.js garage from the installation’s layout. Four camera
+  positions show the exposed bike frame, the red tourer, the workbench and
+  the driveway. Use 3D throughout, with a taller view on portrait displays.
+  Widen the aisle, fit the ladder against the studs, and hang the heater
+  level from its joist. Keep strip inspection and controls available during
+  WebGL loss and redraw the room when the context returns.
+- Replace Flow’s travel limit with separate **Color motion** and **Brightness
+  pulse** sliders. Both run from 0 to 100% and start at 50%. **Balanced**
+  restores both in one click. Existing files with a travel limit load with
+  these defaults and keep their master brightness and other settings.
+- Let the mix reshape the whole gradient, with smooth limits on rapid changes.
+  Give local accents a quick rise and a slower release. Hold short gaps,
+  preserve the pulse in the preview and fade through FFT loss or recovery.
+  Keep the capture and LED cadence.
+- Model the bend in the LED run above the window. Separate individual strip
+  commands from their near and far reflections. Cache lighting between moves
+  and refine large views when the camera settles.
+- Add a smoother four-second Surface plot and a Stereo display with segmented
+  meters and peak hold. Animate the display between readings while preserving
+  the original band percentages and lighting response.
+- Add the Neon ants preset: one group each of `#540d6e`, `#3bceac`, and
+  `#ee4266`, with persistent 0–12 groups/s scrolling, pause/resume without
+  phase jumps, and a moving draft preview. Keep whole-group colors crisp and
+  wrap the repeating pattern correctly at the end of a 100-group strip.
+- Add a standalone browser lighting studio: an architectural live preview,
+  visual atmosphere palettes, live intensity controls, four sound effects,
+  a draft-first color-combo workshop, and separate signal diagnostics.
+- Share one persistent SSH backend across browser windows, with acknowledged
+  writes, conflict detection, bounded live updates, and no offline replay.
+- Include a hardware-free persistent demo, responsive layouts, and a separate
+  Chrome launcher/systemd user service. The existing TUI and Pi engine remain
+  independently runnable; installation does not restart the lights or audio.
+- Validate the HTTP/WebSocket contract and Chromium workflows, including
+  multi-window edits, stale drafts, blackout, persistence, and reconnection.
+
+## 1.2.0-dev · explicit modes and compact timing
+
+- Support strip 1 alone on its existing GPIO18 PWM connection, with a persistent
+  single-strip override and 100-block telemetry for the current installation.
+- Make previews easier to read at low brightness with large, separated cells,
+  boosted display colors, brighter row numbers, and explicit off markers.
+  Add per-color block-size −/+ controls and a Set all shortcut in the combo editor.
+- Add saved custom color combos in Standby: choose the number of colors, LED
+  blocks per color, color order, and names, with draft preview and Apply/Cancel.
+  Repeat patterns separately on each strip and preserve single-color Custom.
+- Show every addressable block in design and live output previews, wrapping
+  without sampling; include both strips and master brightness in live output.
+- Expand SSH message limits to fit the maximum combo library and strip output.
+- Remove Auto mode, its shortcut/CLI, timeout setting, and timed transitions.
+  Older saved Auto settings migrate to Sound; saved brightness and effects stay intact.
+- Standby owns palette/color/white controls; Sound offers Flow, Warble, and Punch.
+  Hide panels and keyboard shortcuts that do not apply to the selected mode.
+- Add current and 10-second rolling-average FFT compute, FFT SSH round-trip,
+  and Pi FFT data-age statistics. Do not count missing observations as zero.
+- Separate laptop FFT, Pi Bluetooth PCM, and IP/SSH health. Collapse raw
+  diagnostics and remove the duplicate audio meter and repeated timing rows.
+
 ## Experimental · feature/spectral-color
+
+**Connection diagnostics:** Separate laptop capture/FFT, feature SSH, Pi receipt,
+dashboard SSH, and Bluetooth/engine states. Keep bounded local fault history and
+process errors; expire cached FFT telemetry during dashboard stalls. Updating
+code requires restarting the publisher and reopening the dashboard.
 
 **FFT recovery:** Delayed acknowledgements get up to 900 ms to return; rejected
 packets use the next challenge without a five-second reconnect. Receiver expiry

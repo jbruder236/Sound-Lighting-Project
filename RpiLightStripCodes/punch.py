@@ -29,7 +29,9 @@ class Punch:
             if self.bands is None:
                 self.bands = list(incoming)
             else:
-                color_tau = .04 + .66 * (1 - self.amount / 100) ** 2
+                # Keep the gentle endpoint, but avoid stacking a quarter
+                # second of band smoothing on top of hue and RGB easing.
+                color_tau = .04 + .66 * (1 - self.amount / 100) ** 4
                 blend = 1 - math.exp(-dt / color_tau)
                 self.bands = [old + (new-old) * blend for old, new in zip(self.bands, incoming)]
 
@@ -59,7 +61,7 @@ class Punch:
                 if saturation < .12 + .18 * (1-amount):
                     hue = previous
                 delta = (hue - previous + .5) % 1 - .5
-                limit = (.10 + 3.9 * amount ** 3) * self.dt
+                limit = (.10 + 3.9 * amount ** 2) * self.dt
                 hue = (previous + max(-limit, min(limit, delta))) % 1
             self.hues.append(hue)
             strength = max(weights) / peak
@@ -77,5 +79,5 @@ def smooth_pixels(previous, desired, dt, fast=False, quiet=False):
     import numpy as np
     if previous is None:
         return desired.copy()
-    tau = np.where(desired > previous, .035, .09) if fast else (.15 if quiet else .65)
+    tau = np.where(desired > previous, .025, .065) if fast else (.15 if quiet else .65)
     return previous + (desired - previous) * (1 - np.exp(-dt / tau))

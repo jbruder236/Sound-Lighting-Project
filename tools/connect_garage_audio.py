@@ -10,6 +10,8 @@ import time
 
 WIRED = 'alsa_output.pci-0000_00_1f.3.analog-stereo'
 COMBINED = 'garage_dual'
+HOMEPOD_COMBINED = 'garage_homepod_pi'
+BOSE_COMBINED = 'garage_bose_pi'
 
 
 def call(*args):
@@ -35,7 +37,9 @@ def combined_module(modules):
     return None
 
 
-def ensure_audio(address, wired):
+def ensure_audio(address, wired, select_output=True):
+    # Background repair must preserve the user's choice of output device.
+    selected = select_output or call('pactl', 'get-default-sink').strip() == COMBINED
     prefix = 'bluez_output.' + address.replace(':', '_') + '.'
     card_name = 'bluez_card.' + address.replace(':', '_')
     sinks = listing('sinks')
@@ -43,16 +47,16 @@ def ensure_audio(address, wired):
     if bt is None:
         call('bluetoothctl', '--timeout', '15', 'connect', address)
         deadline = time.monotonic() + 15
-        selected = False
+        profile_selected = False
         while bt is None and time.monotonic() < deadline:
             cards = listing('cards')
             card = next((c for c in cards if c['name'] == card_name), None)
-            if card and not selected:
+            if card and not profile_selected:
                 profiles = card.get('profiles', {})
                 profile = next((p for p in ('a2dp-sink', 'a2dp-sink-sbc') if p in profiles), None)
                 if profile:
                     call('pactl', 'set-card-profile', card_name, profile)
-                    selected = True
+                    profile_selected = True
             sinks = listing('sinks')
             bt = next((s['name'] for s in sinks if s['name'].startswith(prefix)), None)
             if bt is None:
@@ -63,7 +67,8 @@ def ensure_audio(address, wired):
         raise RuntimeError('Wired output is unavailable')
     module = combined_module(listing('modules'))
     if module and not module_matches(module, wired, bt):
-        call('pactl', 'set-default-sink', wired)
+        if selected:
+            call('pactl', 'set-default-sink', wired)
         call('pactl', 'unload-module', str(module['index']))
         module = None
     if module is None:
@@ -76,6 +81,8 @@ def ensure_audio(address, wired):
     sinks = listing('sinks')
     combined = next(s for s in sinks if s['name'] == COMBINED)
     # Don't change the physical speaker's volume or mute state.
+    if not selected:
+        return 'Connected: AUX + Pi. Selected output preserved.'
     call('pactl', 'set-default-sink', COMBINED)
     for stream in listing('sink-inputs'):
         props = stream.get('properties', {})
@@ -101,6 +108,20 @@ def sync_mute(address, wired, previous):
     return dict.fromkeys(states, muted)
 
 
+def sync_spectrum_monitor(selected_output):
+    """Keep garage lighting analysis on whichever garage output is selected."""
+    if selected_output not in (COMBINED, HOMEPOD_COMBINED, BOSE_COMBINED):
+        return
+    monitor = next((s for s in listing('sources')
+                    if s['name'] == selected_output + '.monitor'), None)
+    if monitor is None:
+        return
+    for stream in listing('source-outputs'):
+        if (stream.get('properties', {}).get('application.name') == 'Sound Lighting Spectrum'
+                and str(stream.get('source')) != str(monitor['index'])):
+            call('pactl', 'move-source-output', str(stream['index']), monitor['name'])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pi-address', required=True)
@@ -121,12 +142,21 @@ def main():
     previous = None
     mute_states = {}
     next_repair = 0
+    last_selected = None
     while not stopped:
         try:
-            if time.monotonic() >= next_repair:
-                message = ensure_audio(address, args.wired)
+            repair = time.monotonic() >= next_repair
+            if repair:
+                message = ensure_audio(address, args.wired, select_output=not args.watch)
                 next_repair = time.monotonic() + 15
-            mute_states = sync_mute(address, args.wired, mute_states)
+            selected = call('pactl', 'get-default-sink').strip()
+            if repair or selected != last_selected:
+                sync_spectrum_monitor(selected)
+                last_selected = selected
+            if selected == COMBINED:
+                mute_states = sync_mute(address, args.wired, mute_states)
+            else:
+                mute_states = {}
             failed = False
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError, StopIteration) as error:
             message = 'Audio link unavailable: ' + str(error)

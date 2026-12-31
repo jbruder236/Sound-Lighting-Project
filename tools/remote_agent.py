@@ -32,15 +32,15 @@ async def serve(backend=None):
             except (OSError, ValueError) as problem:
                 config, error = None, str(problem)
             status = backend.status()
-            musical = config and config.get('color_source') == 'spectrum'
-            if musical and not status.get('stale', True):
+            musical = config and config.get('behavior') == 'sound'
+            if musical:
                 status.update(spectrum.status(time.monotonic()))
             send({'type': 'snapshot', 'protocol': 1, 'settings': config,
                   'settings_error': error, 'status': status, 'audio': graph})
             await asyncio.sleep(.05 if musical else .2)
 
     async def commands():
-        reader = asyncio.StreamReader(limit=8192)
+        reader = asyncio.StreamReader(limit=262144)
         protocol = asyncio.StreamReaderProtocol(reader)
         transport, _ = await asyncio.get_running_loop().connect_read_pipe(lambda: protocol, sys.stdin)
         try:
